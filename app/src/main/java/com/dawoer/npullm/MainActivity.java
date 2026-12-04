@@ -353,50 +353,74 @@ public class MainActivity extends Activity {
     /* ---------- model directory browser (llama-npu.apk verified core) ---------- */
 
     void openBrowser() {
-        String start = prefs.getString("dir", "/storage/emulated/0/Download");
-        File d = new File(start);
-        if (!d.isDirectory()) d = Environment.getExternalStorageDirectory();
-        showDir(d);
+        openModelDirectory(false);
     }
 
-    private void showDir(final File dir) {
-        File[] fs = dir.listFiles();
-        if (fs == null) {
-            evalJs("window.onModelPicked && window.onModelPicked(" + jq("{\"error\":\"无法访问: " + dir.getPath() + "\"}") + ")");
-            return;
-        }
+    private void openModelDirectory(boolean importing) {
+        File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        File saved = new File(prefs.getString("dir", downloads.getAbsolutePath()));
+        web.evaluateJavascript("typeof LANG === 'string' ? LANG : ''", result -> {
+            String lang = result == null ? "" : result.replace("\"", "");
+            showModelDirectory(saved.isDirectory() ? saved : Environment.getExternalStorageDirectory(),
+                    importing, lang);
+        });
+    }
+
+    private void showModelDirectory(File dir, boolean importing, String lang) {
+        File root = Environment.getExternalStorageDirectory();
+        File[] entries = dir.listFiles();
+        boolean es = "es".equals(lang);
+        boolean en = "en".equals(lang);
+        boolean tw = "zh-TW".equals(lang);
+        String up = es ? "Carpeta superior" : en ? "Parent folder" : tw ? "上一層" : "上一级";
+        String home = es ? "Almacenamiento interno" : en ? "Internal storage" : tw ? "內部儲存空間" : "内部存储";
         ArrayList<File> files = new ArrayList<>();
         ArrayList<String> items = new ArrayList<>();
         File parent = dir.getParentFile();
-        if (parent != null && parent.canRead()) {
-            items.add("↑ ..");
+        if (!dir.equals(root) && parent != null) {
+            items.add("↑ " + up);
             files.add(parent);
         }
-        ArrayList<File> dirs = new ArrayList<>(), ggufs = new ArrayList<>();
-        for (File f : fs) {
-            if (f.isDirectory()) dirs.add(f);
-            else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")) ggufs.add(f);
+        ArrayList<File> dirs = new ArrayList<>(), models = new ArrayList<>();
+        if (entries != null) {
+            prefs.edit().putString("dir", dir.getAbsolutePath()).apply();
+            for (File entry : entries) {
+                if (entry.isDirectory()) dirs.add(entry);
+                else if (entry.isFile() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".gguf"))
+                    models.add(entry);
+            }
         }
-        Collections.sort(dirs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        Collections.sort(ggufs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        for (File f : dirs)  { items.add("▶ " + f.getName() + "/"); files.add(f); }
-        for (File f : ggufs) { items.add("🧠 " + f.getName()); files.add(f); }
-        if (items.isEmpty()) items.add("(空目录)");
+        Collections.sort(dirs, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        Collections.sort(models, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File folder : dirs) { items.add("▸ " + folder.getName() + "/"); files.add(folder); }
+        for (File model : models) { items.add(model.getName()); files.add(model); }
 
-        new AlertDialog.Builder(this)
-            .setTitle(dir.getPath())
-            .setItems(items.toArray(new String[0]), (dlg, w) -> {
-                File f = files.get(w);
-                if (f.isDirectory()) {
-                    prefs.edit().putString("dir", f.getPath()).apply();
-                    showDir(f);
-                } else {
-                    prefs.edit().putString("model", f.getPath()).apply();
-                    evalJs("window.onModelPicked && window.onModelPicked(" + fileJson(f) + ")");
-                }
-            })
-            .setNegativeButton("关闭", null)
-            .show();
+        android.widget.TextView path = new android.widget.TextView(this);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        String status = "";
+        if (entries == null) status = es ? "Sin acceso de lectura" : en ? "Cannot read folder" : tw ? "無法讀取目錄" : "无法读取目录";
+        else if (dirs.isEmpty() && models.isEmpty()) status = es ? "Sin carpetas ni modelos GGUF" : en ? "No folders or GGUF models" : tw ? "沒有資料夾或 GGUF 模型" : "没有文件夹或 GGUF 模型";
+        path.setText(dir.getAbsolutePath() + (status.isEmpty() ? "" : "\n" + status));
+        path.setPadding(pad, pad, pad, pad);
+        path.setTextIsSelectable(true);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setCustomTitle(path)
+                .setItems(items.toArray(new String[0]), (dlg, index) -> {
+                    File selected = files.get(index);
+                    if (index < files.size() - models.size()) {
+                        showModelDirectory(selected, importing, lang);
+                    } else if (importing) {
+                        String err = BmoeModelManager.get(getApplicationContext()).startImport(selected.getPath());
+                        if (err != null) evalJs("window.onBmoeDlStatus && window.onBmoeDlStatus("
+                                + jq("{\"phase\":\"error\",\"error\":" + JSONObject.quote(err) + "}") + ")");
+                    } else {
+                        prefs.edit().putString("model", selected.getPath()).apply();
+                        evalJs("window.onModelPicked && window.onModelPicked(" + fileJson(selected) + ")");
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null);
+        if (!dir.equals(root)) dialog.setNeutralButton(home, (dlg, which) -> showModelDirectory(root, importing, lang));
+        dialog.show();
     }
 
     /** Metadata for a real file path — no SAF/Cursor involved. */
@@ -419,51 +443,7 @@ public class MainActivity extends Activity {
     /** v1.4.0: bmoe import picker — same browser, imports instead of selecting.
      *  Returns to the WebView through onBmoeDlStatus progress (import phase). */
     void bmoeImportBrowser() {
-        String start = prefs.getString("dir", "/storage/emulated/0/Download");
-        File d = new File(start);
-        if (!d.isDirectory()) d = Environment.getExternalStorageDirectory();
-        showImportDir(d);
-    }
-
-    private void showImportDir(final File dir) {
-        File[] fs = dir.listFiles();
-        if (fs == null) {
-            evalJs("window.onBmoeDlStatus && window.onBmoeDlStatus(" + jq("{\"phase\":\"error\",\"error\":\"无法访问: " + dir.getPath() + "\"}") + ")");
-            return;
-        }
-        ArrayList<File> files = new ArrayList<>();
-        ArrayList<String> items = new ArrayList<>();
-        File parent = dir.getParentFile();
-        if (parent != null && parent.canRead()) {
-            items.add("↑ ..");
-            files.add(parent);
-        }
-        ArrayList<File> dirs = new ArrayList<>(), ggufs = new ArrayList<>();
-        for (File f : fs) {
-            if (f.isDirectory()) dirs.add(f);
-            else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")) ggufs.add(f);
-        }
-        Collections.sort(dirs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        Collections.sort(ggufs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        for (File f : dirs)  { items.add("▶ " + f.getName() + "/"); files.add(f); }
-        for (File f : ggufs) { items.add("🧠 " + f.getName()); files.add(f); }
-        if (items.isEmpty()) items.add("(空目录)");
-        new AlertDialog.Builder(this)
-            .setTitle(dir.getPath())
-            .setItems(items.toArray(new String[0]), (dlg, w) -> {
-                File f = files.get(w);
-                if (f.isDirectory()) {
-                    prefs.edit().putString("dir", f.getPath()).apply();
-                    showImportDir(f);
-                } else {
-                    String err = BmoeModelManager.get(getApplicationContext()).startImport(f.getPath());
-                    if (err != null) {
-                        evalJs("window.onBmoeDlStatus && window.onBmoeDlStatus(" + jq("{\"phase\":\"error\",\"error\":\"" + err.replace("\"", "'") + "\"}") + ")");
-                    }
-                }
-            })
-            .setNegativeButton("关闭", null)
-            .show();
+        openModelDirectory(true);
     }
 
     void evalJs(final String js) {
