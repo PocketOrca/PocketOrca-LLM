@@ -1,5 +1,7 @@
 package com.dawoer.npullm.search;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -56,8 +58,8 @@ public class SearchForegroundService extends Service {
         SearchConfig.init(this);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "搜索服务", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setDescription("局域网搜索端点运行状态");
+                CHANNEL_ID, UiLanguage.text("搜索服务", "Servicio de búsqueda"), NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(UiLanguage.text("局域网搜索端点运行状态", "Estado del servicio de búsqueda local"));
         ch.setShowBadge(false);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
@@ -70,7 +72,7 @@ public class SearchForegroundService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        publish("启动中…");
+        publish(UiLanguage.text("启动中…", "Iniciando…"));
         // start on a worker thread: bind may block on the port
         main.post(new Starter(this));
         return START_STICKY;
@@ -124,14 +126,14 @@ public class SearchForegroundService extends Service {
 
     private void publish(String extra) {
         String body = extra == null
-                ? "搜索服务 :" + SearchConfig.searchPort() + " 运行中 · 仅限局域网"
+                ? UiLanguage.text("搜索服务 :", "Servicio de búsqueda :") + SearchConfig.searchPort() + UiLanguage.text(" 运行中 · 仅限局域网", " en ejecución · solo red local")
                 : extra;
         PendingIntent pi = PendingIntent.getActivity(this, 0,
                 new Intent(this, getMainActivityClass()),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle("搜索服务运行中")
+                .setContentTitle(UiLanguage.text("搜索服务运行中", "Servicio de búsqueda en ejecución"))
                 .setContentText(body)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -142,7 +144,7 @@ public class SearchForegroundService extends Service {
         b.addAction(new Notification.Action.Builder(
                 android.graphics.drawable.Icon.createWithResource(this,
                         android.R.drawable.ic_media_pause),
-                "停止", stopPi).build());
+                UiLanguage.text("停止", "Detener"), stopPi).build());
         startForegroundGuarded(b.build());
     }
 

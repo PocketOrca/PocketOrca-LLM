@@ -1,5 +1,7 @@
 package com.dawoer.npullm.rag;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.Context;
 import android.database.Cursor;
 
@@ -103,21 +105,21 @@ public final class RagService {
     public String recall(String query, int topK) {
         try {
             if (query == null || query.trim().length() == 0) {
-                return "{\"ok\":false,\"error\":\"query 为空\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"query 为空\"}", "{\"ok\":false,\"error\":\"La consulta está vacía\"}");
             }
             if (topK <= 0 || topK > 20) topK = 5;
             long libId = chatLibId();
             if (libId <= 0) {
-                return "{\"ok\":true,\"hits\":[],\"note\":\"还没有聊天记忆（先索引一次）\"}";
+                return UiLanguage.text("{\"ok\":true,\"hits\":[],\"note\":\"还没有聊天记忆（先索引一次）\"}", "{\"ok\":true,\"hits\":[],\"note\":\"Indexa primero la memoria del chat\"}");
             }
             float[] qv = embed.embed(RagVectors.QUERY_INSTRUCTION + query.trim());
             lastEmbedCall = System.currentTimeMillis();
             if (qv == null) {
-                return "{\"ok\":false,\"error\":\"嵌入模型不可用（检查模型文件/内存）\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"嵌入模型不可用（检查模型文件/内存）\"}", "{\"ok\":false,\"error\":\"Modelo de embeddings no disponible. Comprueba el archivo y la memoria.\"}");
             }
             List<RagStore.Row> all = store.rows(libId);
             if (all.isEmpty()) {
-                return "{\"ok\":true,\"hits\":[],\"note\":\"聊天记忆库为空\"}";
+                return UiLanguage.text("{\"ok\":true,\"hits\":[],\"note\":\"聊天记忆库为空\"}", "{\"ok\":true,\"hits\":[],\"note\":\"La memoria del chat está vacía\"}");
             }
             float[][] mat = new float[all.size()][];
             for (int i = 0; i < all.size(); i++) mat[i] = all.get(i).vec;
@@ -202,7 +204,7 @@ public final class RagService {
                          boolean includeChat, int fileCap) {
         try {
             if (query == null || query.trim().length() == 0) {
-                return "{\"ok\":false,\"error\":\"query 为空\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"query 为空\"}", "{\"ok\":false,\"error\":\"La consulta está vacía\"}");
             }
             int requestedK = topK;
             if (topK <= 0) topK = RagConfig.topK();
@@ -214,12 +216,12 @@ public final class RagService {
             float[] qv = embed.embed(RagVectors.QUERY_INSTRUCTION + query.trim());
             lastEmbedCall = System.currentTimeMillis();
             if (qv == null) {
-                return "{\"ok\":false,\"error\":\"嵌入模型不可用（检查模型文件/内存）\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"嵌入模型不可用（检查模型文件/内存）\"}", "{\"ok\":false,\"error\":\"Modelo de embeddings no disponible. Comprueba el archivo y la memoria.\"}");
             }
             long[] libs;
             if (libId > 0) {
                 if (!store.libExists(libId)) {
-                    return "{\"ok\":false,\"error\":\"库不存在: " + libId + "\"}";
+                    return UiLanguage.text("{\"ok\":false,\"error\":\"库不存在: ", "{\"ok\":false,\"error\":\"Biblioteca inexistente: ") + libId + "\"}";
                 }
                 libs = new long[]{libId};
             } else {
@@ -230,7 +232,7 @@ public final class RagService {
             for (int i = 0; i < libs.length; i++) all.addAll(store.rows(libs[i]));
             if (all.isEmpty()) {
                 return "{\"ok\":true,\"query\":\"" + RagStore.esc(query)
-                        + "\",\"hits\":[],\"note\":\"库为空，先索引一个目录\"}";
+                        + UiLanguage.text("\",\"hits\":[],\"note\":\"库为空，先索引一个目录\"}", "\",\"hits\":[],\"note\":\"Biblioteca vacía. Indexa una carpeta.\"}");
             }
             float[][] mat = new float[all.size()][];
             for (int i = 0; i < all.size(); i++) mat[i] = all.get(i).vec;
@@ -319,24 +321,24 @@ public final class RagService {
     public String searchDocs(String query, int topK, float minScore) {
         try {
             if (query == null || query.trim().length() == 0) {
-                return "{\"ok\":false,\"error\":\"query 为空\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"query 为空\"}", "{\"ok\":false,\"error\":\"La consulta está vacía\"}");
             }
             if (topK <= 0) topK = RagConfig.kbTopK();
             if (topK > 6) topK = 6;
             if (minScore < 0f) minScore = RagConfig.minScore();
             long[] libs = docLibIds();
             if (libs.length == 0) {
-                return "{\"ok\":true,\"hits\":[],\"note\":\"还没有文档库（先到知识库页索引一个目录）\"}";
+                return UiLanguage.text("{\"ok\":true,\"hits\":[],\"note\":\"还没有文档库（先到知识库页索引一个目录）\"}", "{\"ok\":true,\"hits\":[],\"note\":\"Indexa una carpeta en la pantalla de la base de conocimiento\"}");
             }
             float[] qv = embed.embed(RagVectors.QUERY_INSTRUCTION + query.trim());
             lastEmbedCall = System.currentTimeMillis();
             if (qv == null) {
-                return "{\"ok\":false,\"error\":\"嵌入模型不可用（检查模型文件/内存）\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"嵌入模型不可用（检查模型文件/内存）\"}", "{\"ok\":false,\"error\":\"Modelo de embeddings no disponible. Comprueba el archivo y la memoria.\"}");
             }
             List<RagStore.Row> all = new ArrayList<RagStore.Row>();
             for (int i = 0; i < libs.length; i++) all.addAll(store.rows(libs[i]));
             if (all.isEmpty()) {
-                return "{\"ok\":true,\"hits\":[],\"note\":\"文档库为空，先索引一个目录\"}";
+                return UiLanguage.text("{\"ok\":true,\"hits\":[],\"note\":\"文档库为空，先索引一个目录\"}", "{\"ok\":true,\"hits\":[],\"note\":\"Biblioteca vacía. Indexa una carpeta.\"}");
             }
             float[][] mat = new float[all.size()][];
             for (int i = 0; i < all.size(); i++) mat[i] = all.get(i).vec;
@@ -407,16 +409,16 @@ public final class RagService {
     public String drop(long libId) {
         try {
             if (libId <= 0) {
-                return "{\"ok\":false,\"error\":\"library_id 必填\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"library_id 必填\"}", "{\"ok\":false,\"error\":\"Se requiere library_id\"}");
             }
             // vc157: 聊天记忆库禁删（recall 依赖它；要清就清聊天记录再重建索引）
             if (libId == chatLibId()) {
-                return "{\"ok\":false,\"error\":\"聊天记忆库不可删除\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"聊天记忆库不可删除\"}", "{\"ok\":false,\"error\":\"La biblioteca de memoria del chat no se puede eliminar\"}");
             }
             // vc159: 旧实现对不存在的库照样跑 dropLib 再回 ok:true ——
             // 「删了个不存在的库」报成功，调用方无法区分真删与空操作。
             if (!store.libExists(libId)) {
-                return "{\"ok\":false,\"error\":\"库不存在: " + libId + "\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"库不存在: ", "{\"ok\":false,\"error\":\"Biblioteca inexistente: ") + libId + "\"}";
             }
             store.dropLib(libId);
             return "{\"ok\":true}";

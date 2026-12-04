@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.Context;
 
 import com.k2fsa.sherpa.onnx.GeneratedAudio;
@@ -90,16 +92,16 @@ public final class SpeechTts {
      */
     public static String synthesize(Context c, String text, int sid, float speed)
             throws Exception {
-        if (text == null || text.trim().length() == 0) throw new Exception("文本为空");
+        if (text == null || text.trim().length() == 0) throw new Exception(UiLanguage.text("文本为空", "Texto vacío"));
         String t = text.trim();
         if (t.length() > 1000) t = t.substring(0, 1000);
         if (speed < 0.5f || speed > 2.0f) speed = 1.0f;
 
         synchronized (LOCK) {
             File dir = modelDir(c);
-            if (dir == null) throw new Exception("还没有可用模型（先在语音页导入模型包）");
+            if (dir == null) throw new Exception(UiLanguage.text("还没有可用模型（先在语音页导入模型包）", "Importa primero un modelo en la pantalla de voz"));
             if (!ModelManifest.ready(dir, SpeechConfig.KIND_TTS)) {
-                throw new Exception("模型文件不齐：" + join(ModelManifest.missing(dir,
+                throw new Exception(UiLanguage.text("模型文件不齐：", "Faltan archivos del modelo: ") + join(ModelManifest.missing(dir,
                         ModelManifest.detectFamily(dir, SpeechConfig.KIND_TTS),
                         ModelManifest.load(dir))));
             }
@@ -123,10 +125,10 @@ public final class SpeechTts {
             } catch (Throwable ignore) {}
 
             if (audio == null || audio.getSamples() == null || audio.getSamples().length == 0) {
-                throw new Exception("合成结果为空（引擎未产出音频）");
+                throw new Exception(UiLanguage.text("合成结果为空（引擎未产出音频）", "El motor no generó audio"));
             }
             File outDir = new File(c.getCacheDir(), "speech_out");
-            if (!outDir.isDirectory() && !outDir.mkdirs()) throw new Exception("无法创建输出目录");
+            if (!outDir.isDirectory() && !outDir.mkdirs()) throw new Exception(UiLanguage.text("无法创建输出目录", "No se pudo crear la carpeta de salida"));
             File wav = new File(outDir, "tts-" + System.currentTimeMillis() + ".wav");
             writeWav(wav, audio.getSamples(), audio.getSampleRate());
             return wav.getPath();
@@ -148,7 +150,7 @@ public final class SpeechTts {
         try {
             engine = new OfflineTts(null, TtsConfigFactory.build(dir));
         } catch (Throwable t) {
-            throw new Exception("TTS 引擎加载失败：" + msg(t));
+            throw new Exception(UiLanguage.text("TTS 引擎加载失败：", "Error al cargar el motor TTS: ") + msg(t));
         }
         tts = engine;
         loadedPath = path;

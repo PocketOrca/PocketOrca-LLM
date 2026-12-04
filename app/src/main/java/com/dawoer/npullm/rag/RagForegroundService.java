@@ -1,5 +1,7 @@
 package com.dawoer.npullm.rag;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -55,8 +57,8 @@ public class RagForegroundService extends Service {
         RagConfig.init(this);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "知识库服务", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setDescription("RAG 知识库端点运行状态");
+                CHANNEL_ID, UiLanguage.text("知识库服务", "Base de conocimiento"), NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(UiLanguage.text("RAG 知识库端点运行状态", "Estado del servicio RAG"));
         ch.setShowBadge(false);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
@@ -69,7 +71,7 @@ public class RagForegroundService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        publish("启动中…");
+        publish(UiLanguage.text("启动中…", "Iniciando…"));
         main.post(new Starter(this));
         return START_STICKY;
     }
@@ -97,7 +99,7 @@ public class RagForegroundService extends Service {
         } catch (Throwable t) {
             server = null;
             android.util.Log.w("RagFgs", "start failed: " + t);
-            publish("启动失败：" + msg(t));
+            publish(UiLanguage.text("启动失败：", "Error al iniciar: ") + msg(t));
             stopSelf();
         }
     }
@@ -113,7 +115,7 @@ public class RagForegroundService extends Service {
         if (rs != null) {
             try { rs.onStop(); } catch (Throwable ignore) {}
         }
-        publish("已停止");
+        publish(UiLanguage.text("已停止", "Detenido"));
     }
 
     private static String msg(Throwable t) {
@@ -124,14 +126,14 @@ public class RagForegroundService extends Service {
 
     private void publish(String extra) {
         String body = extra == null
-                ? "知识库服务 :" + RagConfig.port() + " 运行中 · 仅限局域网"
+                ? UiLanguage.text("知识库服务 :", "Base de conocimiento :") + RagConfig.port() + UiLanguage.text(" 运行中 · 仅限局域网", " en ejecución · solo red local")
                 : extra;
         PendingIntent pi = PendingIntent.getActivity(this, 0,
                 new Intent(this, getMainActivityClass()),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle("知识库服务")
+                .setContentTitle(UiLanguage.text("知识库服务", "Base de conocimiento"))
                 .setContentText(body)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -142,7 +144,7 @@ public class RagForegroundService extends Service {
         b.addAction(new Notification.Action.Builder(
                 android.graphics.drawable.Icon.createWithResource(this,
                         android.R.drawable.ic_media_pause),
-                "停止", stopPi).build());
+                UiLanguage.text("停止", "Detener"), stopPi).build());
         startForegroundGuarded(b.build());
     }
 

@@ -146,10 +146,10 @@ public class ServerService extends Service {
             memAlarmOn = alarm;
             android.util.Log.w("npullm", alarm
                     ? String.format(java.util.Locale.US,
-                        "[内存告警] 进程组 RSS %.2fGB ≥ 4.5G — 请降上下文/换档，否则可能被系统静默击杀(vc89 案指纹)",
+                        UiLanguage.text("[内存告警] 进程组 RSS %.2fGB ≥ 4.5G — 请降上下文/换档，否则可能被系统静默击杀(vc89 案指纹)", "[Memoria] RSS del grupo: %.2f GB ≥ 4.5 GB. Reduce el contexto o cambia de perfil para evitar que Android cierre el proceso."),
                         lastRssBytes / 1073741824.0)
                     : String.format(java.util.Locale.US,
-                        "[内存告警解除] 进程组 RSS %.2fGB", lastRssBytes / 1073741824.0));
+                        UiLanguage.text("[内存告警解除] 进程组 RSS %.2fGB", "[Memoria normal] RSS del grupo: %.2f GB"), lastRssBytes / 1073741824.0));
         }
         // v1.4.0: bmoe engine has no HTTP /metrics — fold stream-side tps in
         if (m != null && m.isBmoeRunning()) {
@@ -243,7 +243,7 @@ public class ServerService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, "LLM Server", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setDescription("llama-server 运行状态");
+        ch.setDescription(UiLanguage.text("llama-server 运行状态", "Estado de llama-server"));
         ch.setShowBadge(false);
         // visible on the lock screen (was omitted before → PRIVATE fallback)
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -350,7 +350,7 @@ public class ServerService extends Service {
         int r = rebornAction(adopted.get(), hasRebornArgs(app));
         if (r == REBORN_RELAUNCHED) {
             String[] a = readRebornArgs(app);
-            android.util.Log.i("npullm", "[复活] 孤儿不存在，用持久化参数重启 llama-server :" + a[2]);
+            android.util.Log.i("npullm", UiLanguage.text("[复活] 孤儿不存在，用持久化参数重启 llama-server :", "[Recuperación] Reiniciando llama-server con los parámetros guardados en el puerto ") + a[2]);
             // start() is synchronized; it pushes ST_STARTING/ST_RUNNING/ST_ERROR
             // through NotifierImpl, which re-publishes our notification.
             m.start(a[0], a[1], portOf(a), ctxOf(a), a[4],
@@ -360,7 +360,7 @@ public class ServerService extends Service {
                     Boolean.parseBoolean(a[10]) ? KeyStoreBox.ensureLocal(app) : null,
                     cliArgsOf(a));
         } else if (r == REBORN_ADOPTED) {
-            android.util.Log.i("npullm", "[复活] 检测到孤儿 llama-server @:" + port + "，已重新接管");
+            android.util.Log.i("npullm", UiLanguage.text("[复活] 检测到孤儿 llama-server @:", "[Recuperación] Proceso llama-server detectado en el puerto ") + port + UiLanguage.text("，已重新接管", ". Control recuperado."));
         }
         return r;
     }
@@ -368,10 +368,10 @@ public class ServerService extends Service {
     /** Reborn bridge UI: no Activity to forward to; keep log + notifier only. */
     static final class HeadlessUi implements LlamaServerManager.Ui {
         @Override public void onServerState(String state, String msg) {
-            android.util.Log.i("npullm", "[复活] state=" + state + (msg == null ? "" : " " + msg));
+            android.util.Log.i("npullm", UiLanguage.text("[复活] state=", "[Recuperación] estado=") + state + (msg == null ? "" : " " + msg));
         }
         @Override public void onServerDied(int exitCode) {
-            android.util.Log.i("npullm", "[复活] llama-server exited code=" + exitCode);
+            android.util.Log.i("npullm", UiLanguage.text("[复活] llama-server exited code=", "[Recuperación] llama-server terminó con código ") + exitCode);
         }
     }
 
@@ -539,11 +539,11 @@ public class ServerService extends Service {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)   // v1.3.7 vc67: stat updates must not re-vibrate
                 .setContentIntent(pi)
-                .addAction(new Notification.Action.Builder(null, "停止", spi).build());
+                .addAction(new Notification.Action.Builder(null, UiLanguage.text("停止", "Detener"), spi).build());
 
         if (sm == null) {
-            b.setContentTitle("LLM Server 运行中 " + ip + ":" + port)
-             .setContentText("局域网端点已就绪");
+            b.setContentTitle(UiLanguage.text("LLM Server 运行中 ", "Servidor LLM activo en ") + ip + ":" + port)
+             .setContentText(UiLanguage.text("局域网端点已就绪", "Servicio disponible en la red local"));
             lastBody = "run:" + ip + ":" + port;
             startForegroundGuarded(b.build());
             return;
@@ -553,13 +553,13 @@ public class ServerService extends Service {
         if (sm.gpuPct >= 0) l1.append("GPU ").append(Math.round(sm.gpuPct)).append("%  ");
         if (sm.ramUsedGB >= 0) l1.append("RAM ").append(String.format(java.util.Locale.US, "%.1f", sm.ramUsedGB)).append('/').append(sm.ramTotalGB).append("G");
         StringBuilder l2 = new StringBuilder();
-        if (sm.tempC >= 0) l2.append("温度 ").append(String.format(java.util.Locale.US, "%.1f", sm.tempC)).append("°C  ");
-        if (sm.tps > 0) l2.append("输出 ").append(String.format(java.util.Locale.US, "%.1f", sm.tps)).append(" t/s  ");
-        if (sm.conns >= 0) l2.append("连接 ").append(sm.conns);
-        if (memAlarmOn) l2.append("  ⚠ 内存过高，建议降上下文");
+        if (sm.tempC >= 0) l2.append(UiLanguage.text("温度 ", "Temperatura ")).append(String.format(java.util.Locale.US, "%.1f", sm.tempC)).append("°C  ");
+        if (sm.tps > 0) l2.append(UiLanguage.text("输出 ", "Salida ")).append(String.format(java.util.Locale.US, "%.1f", sm.tps)).append(" t/s  ");
+        if (sm.conns >= 0) l2.append(UiLanguage.text("连接 ", "Conexiones ")).append(sm.conns);
+        if (memAlarmOn) l2.append(UiLanguage.text("  ⚠ 内存过高，建议降上下文", "  ⚠ Memoria alta. Reduce el contexto."));
         b.setContentTitle("LLM Server " + ip + ":" + port + (sm.tps > 0 ? "  ⚡" + String.format(java.util.Locale.US, "%.1f", sm.tps) + " t/s" : ""));
         String body = (l1.length() > 0 ? l1.toString().trim() + "\n" : "")
-                    + (l2.length() > 0 ? l2.toString().trim() : "空闲中");
+                    + (l2.length() > 0 ? l2.toString().trim() : UiLanguage.text("空闲中", "Inactivo"));
         Notification.BigTextStyle st = new Notification.BigTextStyle()
                 .bigText(body);
         b.setStyle(st).setContentText(body.replace('\n', ' '));
@@ -585,7 +585,7 @@ public class ServerService extends Service {
         Notification n = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
                 .setContentTitle("LLM Server")
-                .setContentText("服务未启动 · 点按打开")
+                .setContentText(UiLanguage.text("服务未启动 · 点按打开", "Servicio detenido · toca para abrir"))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(pi)
@@ -649,8 +649,8 @@ public class ServerService extends Service {
     private void publishStarting(String msg) {
         Notification n = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle("LLM Server 启动中…")
-                .setContentText(msg == null ? "载入模型与后端初始化" : msg)
+                .setContentTitle(UiLanguage.text("LLM Server 启动中…", "Iniciando el servidor LLM…"))
+                .setContentText(msg == null ? UiLanguage.text("载入模型与后端初始化", "Cargando el modelo e inicializando el motor") : msg)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .build();
