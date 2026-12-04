@@ -4,7 +4,7 @@ const html = fs.readFileSync("app/src/main/assets/index.html", "utf8");
 const js = fs.readFileSync("app/src/main/assets/app.js", "utf8");
 
 const start = js.indexOf("var I18N=") + "var I18N=".length;
-const end = js.indexOf("},LANG=") + 1;
+const end = js.indexOf("};I18N.es=") + 1;
 const blob = js.slice(start, end);
 const I18N = eval("(" + blob + ")");
 const tw = I18N["zh-TW"], en = I18N["en"];

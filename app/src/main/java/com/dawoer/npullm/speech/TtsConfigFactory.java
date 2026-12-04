@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig;
@@ -21,20 +23,20 @@ public final class TtsConfigFactory {
     private TtsConfigFactory() {}
 
     public static OfflineTtsConfig build(File root) throws Exception {
-        if (root == null || !root.isDirectory()) throw new Exception("模型目录不存在");
+        if (root == null || !root.isDirectory()) throw new Exception(UiLanguage.text("模型目录不存在", "La carpeta del modelo no existe"));
         ModelManifest m = ModelManifest.load(root);
         String fam = (m != null && m.family.length() > 0)
                 ? m.family : ModelManifest.detectFamily(root, SpeechConfig.KIND_TTS);
-        if (fam.length() == 0) throw new Exception("无法识别模型族（本版只支持 VITS 系模型）");
+        if (fam.length() == 0) throw new Exception(UiLanguage.text("无法识别模型族（本版只支持 VITS 系模型）", "Familia desconocida. Esta versión admite modelos VITS."));
         if (!ModelManifest.FAMILY_VITS.equals(fam)) {
-            throw new Exception("本版 TTS 只支持 VITS 系模型（识别为 " + fam + "）");
+            throw new Exception(UiLanguage.text("本版 TTS 只支持 VITS 系模型（识别为 ", "Esta versión de TTS admite la familia VITS. Se detectó ") + fam + "）");
         }
         return vits(root, m);
     }
 
     public static OfflineTtsConfig vits(File root, ModelManifest m) throws Exception {
         String onnx = ModelManifest.onnxName(root, m);
-        if (onnx == null) throw new Exception("模型目录里没有 model*.onnx");
+        if (onnx == null) throw new Exception(UiLanguage.text("模型目录里没有 model*.onnx", "Falta el archivo model*.onnx en la carpeta del modelo"));
         String tokens = new File(root, ModelManifest.tokensName(m)).getPath();
         String lexicon = new File(root, ModelManifest.lexiconName(m)).isFile()
                 ? new File(root, ModelManifest.lexiconName(m)).getPath() : "";

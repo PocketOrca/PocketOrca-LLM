@@ -29,6 +29,6 @@ final class ModelFileHelper {
         if (bad.find()) return new Quant(bad.group(1).toUpperCase(Locale.US), false);
         Matcher ok = OK_QUANT.matcher(filename);
         if (ok.find()) return new Quant(ok.group(1).toUpperCase(Locale.US), true);
-        return new Quant("未知量化", true);
+        return new Quant(UiLanguage.text("未知量化", "Cuantización desconocida"), true);
     }
 }

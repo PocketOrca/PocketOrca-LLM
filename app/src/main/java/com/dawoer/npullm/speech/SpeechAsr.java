@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.Context;
 
 import com.k2fsa.sherpa.onnx.FeatureConfig;
@@ -87,15 +89,15 @@ public final class SpeechAsr {
      */
     public static Result recognize(Context c, float[] pcm, int sampleRate, String lang)
             throws Exception {
-        if (pcm == null || pcm.length == 0) throw new Exception("音频为空");
+        if (pcm == null || pcm.length == 0) throw new Exception(UiLanguage.text("音频为空", "Audio vacío"));
         int sr = sampleRate > 0 ? sampleRate : 16000;
         if (sr != 16000) pcm = SpeechPcm.resample(pcm, sr, 16000);
 
         synchronized (LOCK) {
             File dir = modelDir(c);
-            if (dir == null) throw new Exception("还没有 ASR 模型（先在语音识别页导入模型包）");
+            if (dir == null) throw new Exception(UiLanguage.text("还没有 ASR 模型（先在语音识别页导入模型包）", "Importa primero un modelo en la pantalla de reconocimiento de voz"));
             if (!ModelManifest.ready(dir, SpeechConfig.KIND_ASR)) {
-                throw new Exception("模型文件不齐：" + SpeechTts.join(ModelManifest.missing(dir,
+                throw new Exception(UiLanguage.text("模型文件不齐：", "Faltan archivos del modelo: ") + SpeechTts.join(ModelManifest.missing(dir,
                         ModelManifest.detectFamily(dir, SpeechConfig.KIND_ASR),
                         ModelManifest.load(dir))));
             }
@@ -131,11 +133,11 @@ public final class SpeechAsr {
         String fam = (m != null && m.family.length() > 0)
                 ? m.family : ModelManifest.detectFamily(dir, SpeechConfig.KIND_ASR);
         if (!FAMILY.equals(fam)) {
-            throw new Exception("本版 ASR 只支持 SenseVoice 系模型（识别为 "
+            throw new Exception(UiLanguage.text("本版 ASR 只支持 SenseVoice 系模型（识别为 ", "Esta versión admite modelos ASR de la familia SenseVoice. Se detectó ")
                     + ModelManifest.familyLabel(fam) + "）");
         }
         String onnx = ModelManifest.onnxName(dir, m);
-        if (onnx == null) throw new Exception("模型目录里没有 model*.onnx");
+        if (onnx == null) throw new Exception(UiLanguage.text("模型目录里没有 model*.onnx", "Falta el archivo model*.onnx en la carpeta del modelo"));
         String tokens = new File(dir, ModelManifest.tokensName(m)).getPath();
         String language = lg.length() > 0 ? lg
                 : (m != null && m.lang.length() > 0 ? m.lang : "auto");
@@ -181,7 +183,7 @@ public final class SpeechAsr {
                     0f);    // blankPenalty
             engine = new OfflineRecognizer(null, cfg);
         } catch (Throwable t) {
-            throw new Exception("ASR 引擎加载失败：" + SpeechTts.msg(t));
+            throw new Exception(UiLanguage.text("ASR 引擎加载失败：", "Error al cargar el motor ASR: ") + SpeechTts.msg(t));
         }
         rec = engine;
         loadedPath = path;

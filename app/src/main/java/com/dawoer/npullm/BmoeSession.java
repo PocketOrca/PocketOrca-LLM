@@ -91,10 +91,10 @@ final class BmoeSession {
         } catch (IOException e) {
             logLine("[bmoe exec error] " + e);
             Callbacks c = cb;
-            if (c != null) c.onEngineState(LlamaServerManager.ST_ERROR, "bmoe 启动失败，见日志");
+            if (c != null) c.onEngineState(LlamaServerManager.ST_ERROR, UiLanguage.text("bmoe 启动失败，见日志", "Error al iniciar BigMoE. Consulta el registro."));
             return;
         }
-        logLine("[bmoe] 进程已启动 pid=" + pidOf(proc));
+        logLine(UiLanguage.text("[bmoe] 进程已启动 pid=", "[BigMoE] Proceso iniciado con PID ") + pidOf(proc));
         startPump(proc.getInputStream(), false);
         startPump(proc.getErrorStream(), true);
         startWaiter(proc);
@@ -128,7 +128,7 @@ final class BmoeSession {
     /** Interrupt the in-flight generate at the next decode boundary (engine-side). */
     void cancel() {
         writeStdin("{\"cmd\":\"cancel\"}");
-        logLine("[bmoe] cancel 已发送");
+        logLine(UiLanguage.text("[bmoe] cancel 已发送", "[BigMoE] Cancelación enviada"));
     }
 
     /** Kill the session process; stdin is closed first so a healthy engine exits on EOF. */
@@ -281,7 +281,7 @@ final class BmoeSession {
             int code = -999;
             try { code = p.waitFor(); } catch (InterruptedException ignored) {}
             if (stopping.get()) return;
-            logLine("[bmoe] 进程退出 exitCode=" + code);
+            logLine(UiLanguage.text("[bmoe] 进程退出 exitCode=", "[BigMoE] Proceso terminado con código ") + code);
             readySeen = false;
             Callbacks c = cb;
             if (c != null) c.onEngineDied(code);
@@ -300,9 +300,9 @@ final class BmoeSession {
                 try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
             }
             if (stopping.get() || readySeen) return;
-            logLine("[bmoe] " + (READY_TIMEOUT_MS / 1000) + "s 未就绪（冷加载可慢属正常，超时放弃）");
+            logLine("[bmoe] " + (READY_TIMEOUT_MS / 1000) + UiLanguage.text("s 未就绪（冷加载可慢属正常，超时放弃）", " s sin respuesta. Se agotó el tiempo para la carga inicial."));
             Callbacks c = cb;
-            if (c != null) c.onEngineState(LlamaServerManager.ST_ERROR, "bmoe 加载超时（" + (READY_TIMEOUT_MS / 1000) + "s）");
+            if (c != null) c.onEngineState(LlamaServerManager.ST_ERROR, UiLanguage.text("bmoe 加载超时（", "Tiempo de carga de BigMoE excedido (") + (READY_TIMEOUT_MS / 1000) + "s）");
             stop();
         }, "bmoe-ready-watchdog");
         t.setDaemon(true);

@@ -163,8 +163,8 @@ final class BmoeModelManager {
 
     /** Start a download; one at a time. Returns error string or null on started. */
     String startDownload(String urlStr) {
-        if (busy) return "已有任务进行中";
-        if (!validModelUrl(urlStr)) return "URL 必须以 .gguf 结尾";
+        if (busy) return UiLanguage.text("已有任务进行中", "Ya hay una tarea en curso");
+        if (!validModelUrl(urlStr)) return UiLanguage.text("URL 必须以 .gguf 结尾", "La URL debe terminar en .gguf");
         busy = true;
         phase = "download";
         error = "";
@@ -215,16 +215,16 @@ final class BmoeModelManager {
                 long size = downloadAttempt(urlStr, part, verifyMagic && attempt == 1);
                 // completed: promote .part -> final
                 if (dest.exists()) dest.delete();
-                if (!part.renameTo(dest)) throw new IOException("rename .part 失败");
+                if (!part.renameTo(dest)) throw new IOException(UiLanguage.text("rename .part 失败", "Error al renombrar el archivo .part"));
                 return size;
             } catch (IOException e) {
                 last = e;
                 offset = part.exists() ? part.length() : 0;
-                if (offset > 0) log("[bmoe-dl] 分片重试 " + attempt + " 断点=" + humanBytes(offset) + " err=" + e);
+                if (offset > 0) log(UiLanguage.text("[bmoe-dl] 分片重试 ", "[Descarga BigMoE] Reintento del segmento ") + attempt + UiLanguage.text(" 断点=", " desde ") + humanBytes(offset) + " err=" + e);
                 try { Thread.sleep(1500L * attempt); } catch (InterruptedException ie) { break; }
             }
         }
-        throw last != null ? last : new IOException("下载失败");
+        throw last != null ? last : new IOException(UiLanguage.text("下载失败", "Error de descarga"));
     }
 
     private long downloadAttempt(String urlStr, File part, boolean verifyMagic) throws IOException {
@@ -244,7 +244,7 @@ final class BmoeModelManager {
                 in = conn.getInputStream();
             } else if (code == 416) {
                 // already complete? verify against Content-Range if present
-                throw new IOException("HTTP 416（分片已完整或区间错）");
+                throw new IOException(UiLanguage.text("HTTP 416（分片已完整或区间错）", "HTTP 416 (segmento completo o intervalo incorrecto)"));
             } else {
                 throw new IOException("HTTP " + code);
             }
@@ -262,7 +262,7 @@ final class BmoeModelManager {
                         // GGUF magic check on first shard, first bytes
                         String m4 = new String(buf, 0, Math.min(4, n), StandardCharsets.US_ASCII);
                         if (!"GGUF".equals(m4)) {
-                            throw new IOException("不是 GGUF 文件（魔数不符）");
+                            throw new IOException(UiLanguage.text("不是 GGUF 文件（魔数不符）", "El archivo carece de la firma GGUF"));
                         }
                         headerChecked = true;
                     }
@@ -287,14 +287,14 @@ final class BmoeModelManager {
     /** Import a picked file (real path anywhere MANAGE_EXTERNAL_STORAGE reaches)
      *  into modelsDir. rename first (same filesystem), else streamed copy. */
     String startImport(String srcPath) {
-        if (busy) return "已有任务进行中";
+        if (busy) return UiLanguage.text("已有任务进行中", "Ya hay una tarea en curso");
         File src = new File(srcPath);
-        if (!src.isFile() || !GGUF.matcher(src.getName()).find()) return "请选择 .gguf 文件";
+        if (!src.isFile() || !GGUF.matcher(src.getName()).find()) return UiLanguage.text("请选择 .gguf 文件", "Selecciona un archivo .gguf");
         File dir = modelsDir(ctx);
         long free = new android.os.StatFs(dir.getPath()).getAvailableBytes();
         if (free < src.length() + 64L * 1024 * 1024) {
-            return "空间不足：需 " + humanBytes(src.length()) + "，可用 " + humanBytes(free)
-                    + "（导入完成后请删除原文件释放空间）";
+            return UiLanguage.text("空间不足：需 ", "Espacio insuficiente. Se requieren ") + humanBytes(src.length()) + UiLanguage.text("，可用 ", ", disponibles ") + humanBytes(free)
+                    + UiLanguage.text("（导入完成后请删除原文件释放空间）", ". Después de importar puedes eliminar el original para liberar espacio.");
         }
         busy = true;
         phase = "import";
@@ -350,7 +350,7 @@ final class BmoeModelManager {
             bytes = total;
             name = dest.getName();
             notifyStatus();
-            log("[bmoe-import] 完成 " + name + (renamed ? "（rename）" : "（复制完成；原文件未删除，可手动清理）"));
+            log(UiLanguage.text("[bmoe-import] 完成 ", "[Importación BigMoE] Completada: ") + name + (renamed ? "（rename）" : UiLanguage.text("（复制完成；原文件未删除，可手动清理）", ". Se conservó el archivo original.")));
         } catch (Throwable e) {
             phase = "error";
             error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();

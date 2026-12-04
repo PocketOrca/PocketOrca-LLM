@@ -651,17 +651,17 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
       </div>
 
       <div class="card" id="bmoeCard" style="display:none">
-        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>BigMoE 模型</span></div>
-        <div id="bmoeList" class="dim-line" style="margin-bottom:8px">加载中…</div>
+        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span data-es="BigMoE 模型">BigMoE 模型</span></div>
+        <div id="bmoeList" class="dim-line" style="margin-bottom:8px" data-es="加载中…">加载中…</div>
         <div style="display:flex; gap:8px; margin-bottom:8px">
           <input id="bmoeUrl" placeholder="主分片 .gguf URL（…-00001-of-000NN.gguf）" style="flex:1; min-width:0; font-size:12px">
-          <button id="btnBmoeDl" style="flex:none; min-width:64px; font-size:13px" onclick="bmoeDownload()">下载</button>
+          <button id="btnBmoeDl" style="flex:none; min-width:64px; font-size:13px" onclick="bmoeDownload()" data-es="下载">下载</button>
         </div>
         <div id="bmoeDlStat" class="dim-line" style="display:none; margin-bottom:8px"></div>
         <div id="bmoeDlBar" style="display:none; height:6px; border-radius:3px; background:var(--surface2); border:1px solid var(--border); overflow:hidden; margin-bottom:8px"><div id="bmoeDlFill" style="height:100%; width:0%; background:var(--primary-hi); transition:width .3s"></div></div>
         <div style="display:flex; gap:8px">
-          <button id="btnBmoeBrowse" style="flex:1" onclick="bmoeBrowse()">导入已有 GGUF</button>
-          <button id="btnBmoeRefresh" style="flex:none; min-width:64px" onclick="bmoeRefresh()">刷新</button>
+          <button id="btnBmoeBrowse" style="flex:1" onclick="bmoeBrowse()" data-es="导入已有 GGUF">导入已有 GGUF</button>
+          <button id="btnBmoeRefresh" style="flex:none; min-width:64px" onclick="bmoeRefresh()" data-es="刷新">刷新</button>
         </div>
       </div>
 
@@ -751,9 +751,9 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
           <div class="prow" id="rowPm" style="display:none">
             <div class="plabel"><div><span data-i18n="NPU功耗模式">NPU功耗模式</span></div></div>
             <select id="pmSel">
-              <option value="burst" selected>全速</option>
-              <option value="balanced">平衡</option>
-              <option value="power_saver">省电</option>
+              <option value="burst" selected data-es="全速">全速</option>
+              <option value="balanced" data-es="平衡">平衡</option>
+              <option value="power_saver" data-es="省电">省电</option>
             </select>
           </div>
           <div class="prow" id="rowPort">
@@ -861,9 +861,9 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
           <div id="logToolbar">
             <div class="tinfo">
               <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-              <span id="autoScrollBadge" class="on">自动滚动</span>
+              <span id="autoScrollBadge" class="on" data-es="自动滚动">自动滚动</span>
             </div>
-            <button id="btnClear" onclick="clearLog()">清屏</button>
+            <button id="btnClear" onclick="clearLog()" data-es="清屏">清屏</button>
             <button id="btnExport" onclick="exportLog()" style="margin-left:6px;" data-i18n="导出">导出</button>
           </div>
           <div id="logwrap"><div id="log"></div></div>
@@ -922,7 +922,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div class="card-title" data-i18n-t="服务端点"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>服务端点</div>
         <div class="srow">
           <div class="plabel"><div><span data-i18n="搜索">搜索</span> <span data-i18n="状态">状态</span></div><div class="phint" data-i18n="局域网搜索端点，独立于模型服务；默认关闭，仅限局域网">局域网搜索端点，独立于模型服务；默认关闭，仅限局域网</div></div>
-          <button id="wsSrvToggle" onclick="wsSrvToggle()" style="flex:none;">关闭</button>
+          <button id="wsSrvToggle" onclick="wsSrvToggle()" style="flex:none;" data-es="关闭">关闭</button>
         </div>
         <div class="w-row"><span data-i18n="状态">状态</span><b id="wsState">off</b></div>
       </div>
@@ -933,6 +933,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
             <option value="auto" data-i18n="跟随系统">跟随系统</option>
             <option value="zh-CN" data-i18n="简体中文">简体中文</option>
             <option value="zh-TW" data-i18n="繁體中文">繁體中文</option>
+            <option value="es">Español</option>
             <option value="en" data-i18n="English">English</option>
           </select>
         </div>
@@ -960,7 +961,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
       <div class="card">
         <div class="card-title" data-i18n-t="搜索服务"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>搜索服务</div>
         <div class="prow" id="wsStateRow"><div class="plabel"><div data-i18n="状态">状态</div></div><b id="wsState2">off</b></div>
-        <div class="prow" id="wsAddrRow"><div class="plabel"><div data-i18n="地址">地址</div></div><span id="wsAddr" class="idle">未启动</span><button id="btnWsAddrCopy" title="复制地址" onclick="copyWsAddr()"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
+        <div class="prow" id="wsAddrRow"><div class="plabel"><div data-i18n="地址">地址</div></div><span id="wsAddr" class="idle" data-es="未启动">未启动</span><button id="btnWsAddrCopy" title="复制地址" onclick="copyWsAddr()"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
         <div class="prow" id="wsPortRow"><div class="plabel"><div data-i18n="端口">端口</div></div><input id="wsPortIn" type="number" min="1024" max="65535" style="flex:none; user-select:text;" placeholder="8081"></div>
       </div>
 <div class="card" id="wsCompatCard" style="display:none">
@@ -996,8 +997,8 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div class="card-title" data-i18n-t="知识库 RAG（实验）"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>知识库 RAG（实验）</div>
         <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><b id="ragState" class="idle">off</b></div>
         <div class="prow"><div class="plabel"><div data-i18n="端口">端口</div></div><input id="ragPortIn" type="number" min="1024" max="65535" placeholder="8082" style="width:96px;text-align:right;user-select:text;"></div>
-        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="ragKeyTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">启动后生成</span><button id="btnRagKeyCopy" onclick="ragKeyCopy()" data-i18n="复制">复制</button><button id="btnRagKeyReset" onclick="ragKeyReset()" data-i18n="重置">重置</button></div>
-        <div class="prow"><div class="plabel"><div data-i18n="文档目录">文档目录</div></div><span id="ragDirTxt" class="idle" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">未选择</span><button onclick="ragPickDir()" data-i18n="选择目录">选择目录</button></div>
+        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="ragKeyTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="启动后生成">启动后生成</span><button id="btnRagKeyCopy" onclick="ragKeyCopy()" data-i18n="复制">复制</button><button id="btnRagKeyReset" onclick="ragKeyReset()" data-i18n="重置">重置</button></div>
+        <div class="prow"><div class="plabel"><div data-i18n="文档目录">文档目录</div></div><span id="ragDirTxt" class="idle" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="未选择">未选择</span><button onclick="ragPickDir()" data-i18n="选择目录">选择目录</button></div>
         <div id="ragLibs" class="liblist"></div>
         <div class="prow"><div class="plabel"><div>RAG</div></div><span id="ragStat" class="dim-line" style="flex:1;text-align:right;">—</span></div>
         <div class="btn-row"><button onclick="ragIndex(false)" data-i18n="索引">索引</button><button onclick="ragIndex(true)" data-i18n="重建">重建</button></div>
@@ -1005,12 +1006,12 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <pre id="ragHits" style="margin:6px 0 0;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;display:none;"></pre>
       </div>
       <div class="card" id="memCard">
-        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 3 2 5 2 8h10c0-3 2-5 2-8a7 7 0 0 0-7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg>聊天记忆</div>
-        <div class="prow"><div class="plabel"><div>已存消息</div></div><b id="memMsgs" class="idle">0</b><button onclick="memIndex()">索引记忆</button></div>
-        <div class="prow"><div class="plabel"><div>召回注入</div><span class="phint" style="text-align:left;">发消息时自动带入相关历史</span></div><button id="memRecallBtn" onclick="memToggleRecall()" style="min-width:48px;">开</button></div>
-        <div style="display:none;"><input id="memQ" type="text" placeholder="检索记忆…"><button onclick="memSearch()">检索</button></div>
+        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 3 2 5 2 8h10c0-3 2-5 2-8a7 7 0 0 0-7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg><span data-es="聊天记忆">聊天记忆</span></div>
+        <div class="prow"><div class="plabel"><div data-es="已存消息">已存消息</div></div><b id="memMsgs" class="idle">0</b><button onclick="memIndex()" data-es="索引记忆">索引记忆</button></div>
+        <div class="prow"><div class="plabel"><div data-es="召回注入">召回注入</div><span class="phint" style="text-align:left;" data-es="发消息时自动带入相关历史">发消息时自动带入相关历史</span></div><button id="memRecallBtn" onclick="memToggleRecall()" style="min-width:48px;" data-es="开">开</button></div>
+        <div style="display:none;"><input id="memQ" type="text" placeholder="检索记忆…"><button onclick="memSearch()" data-es="检索">检索</button></div>
         <pre id="memHits" style="display:none;"></pre>
-        <button id="memClearBtn" onclick="memClear()" style="margin-top:8px;width:100%;">清空聊天记录</button>
+        <button id="memClearBtn" onclick="memClear()" style="margin-top:8px;width:100%;" data-es="清空聊天记录">清空聊天记录</button>
       </div>
       <button id="btnRagToggle" onclick="ragToggle()" data-i18n="启动服务">启动服务</button>
     </div>
@@ -1020,8 +1021,8 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div class="card-title" data-i18n-t="语音合成 TTS"><svg class="ic" viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M19 12a7 7 0 0 1-14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>语音合成 TTS</div>
         <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><b id="speechState" class="idle">off</b></div>
         <div class="prow"><div class="plabel"><div data-i18n="端口">端口</div></div><input id="speechPortIn" type="number" min="1024" max="65535" placeholder="8084" style="width:96px;text-align:right;user-select:text;"></div>
-        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="speechKeyTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">启动后生成</span><button id="btnSpeechKeyCopy" onclick="speechKeyCopy()" data-i18n="复制">复制</button><button id="btnSpeechKeyReset" onclick="speechKeyReset()" data-i18n="重置">重置</button></div>
-        <div class="prow"><div class="plabel"><div>模型</div></div><span id="speechModelTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">未导入</span></div>
+        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="speechKeyTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="启动后生成">启动后生成</span><button id="btnSpeechKeyCopy" onclick="speechKeyCopy()" data-i18n="复制">复制</button><button id="btnSpeechKeyReset" onclick="speechKeyReset()" data-i18n="重置">重置</button></div>
+        <div class="prow"><div class="plabel"><div data-es="模型">模型</div></div><span id="speechModelTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="未导入">未导入</span></div>
         <div class="btn-row"><button id="btnSpeechImport" onclick="speechImport()" data-i18n="导入模型包">导入模型包</button><button id="btnSpeechPickDir" onclick="speechPickDir()" data-i18n="选文件夹">选文件夹</button></div>
         <p class="dim-line" style="font-size:12px;line-height:1.5;margin:4px 0 6px;" data-i18n="模型包：zip（优先）或 tar.gz。导入后自动定位模型根，校验不过不会动旧模型。">模型包：zip（优先）或 tar.gz。导入后自动定位模型根，校验不过不会动旧模型。</p>
         <div id="speechDlBar" style="display:none; height:6px; border-radius:3px; background:var(--surface2); border:1px solid var(--border); overflow:hidden; margin-bottom:8px"><div id="speechDlFill" style="height:100%; width:0%; background:var(--primary-hi); transition:width .3s"></div></div>
@@ -1040,8 +1041,8 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div class="card-title" data-i18n-t="语音识别 ASR"><svg class="ic" viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M19 12a7 7 0 0 1-14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>语音识别 ASR</div>
         <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><b id="asrState" class="idle">off</b></div>
         <div class="prow"><div class="plabel"><div data-i18n="端口">端口</div></div><input id="asrPortIn" type="number" min="1024" max="65535" placeholder="8085" style="width:96px;text-align:right;user-select:text;"></div>
-        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="asrKeyTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">启动后生成</span><button id="btnAsrKeyCopy" onclick="speechKeyCopyK('asr')" data-i18n="复制">复制</button><button id="btnAsrKeyReset" onclick="speechKeyResetK('asr')" data-i18n="重置">重置</button></div>
-        <div class="prow"><div class="plabel"><div>模型</div></div><span id="asrModelTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">未导入</span></div>
+        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="asrKeyTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="启动后生成">启动后生成</span><button id="btnAsrKeyCopy" onclick="speechKeyCopyK('asr')" data-i18n="复制">复制</button><button id="btnAsrKeyReset" onclick="speechKeyResetK('asr')" data-i18n="重置">重置</button></div>
+        <div class="prow"><div class="plabel"><div data-es="模型">模型</div></div><span id="asrModelTxt" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="未导入">未导入</span></div>
         <div class="btn-row"><button id="btnAsrImport" onclick="asrImport()" data-i18n="导入模型包">导入模型包</button><button id="btnAsrPickDir" onclick="asrPickDir()" data-i18n="选文件夹">选文件夹</button></div>
         <p class="dim-line" style="font-size:12px;line-height:1.5;margin:4px 0 6px;" data-i18n="SenseVoice 模型包：model*.onnx + tokens.txt。中英日韩粤，非流式。">SenseVoice 模型包：model*.onnx + tokens.txt。中英日韩粤，非流式。</p>
         <div id="asrDlBar" style="display:none; height:6px; border-radius:3px; background:var(--surface2); border:1px solid var(--border); overflow:hidden; margin-bottom:8px"><div id="asrDlFill" style="height:100%; width:0%; background:var(--primary-hi); transition:width .3s"></div></div>
@@ -1058,7 +1059,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-6 6 6 6 0 0 1-6-6z"/><path d="M12 18v4"/></svg><span data-i18n="MCP 服务">MCP 服务</span></div>
         <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><b id="mcpCfgState" class="idle">off</b></div>
         <div class="prow"><div class="plabel"><div data-i18n="端口">端口</div></div><span class="dim-line" style="flex:1;text-align:right;">8086 · /mcp</span></div>
-        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="mcpCfgKey" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">启动后生成</span><button onclick="copyMcpKey()" data-i18n="复制">复制</button><button onclick="mcpKeyReset()" data-i18n="重置">重置</button></div>
+        <div class="prow"><div class="plabel"><div>Key：</div></div><span id="mcpCfgKey" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="启动后生成">启动后生成</span><button onclick="copyMcpKey()" data-i18n="复制">复制</button><button onclick="mcpKeyReset()" data-i18n="重置">重置</button></div>
         <!-- vc187: 权限/scope 从服务页搬来。权限状态即工具可见性：
              未授予时对应工具根本不出现在 tools/list，所以这里要如实显示。 -->
         <div id="svcMcpPerm" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--line, #2a2f3a)">
@@ -1077,7 +1078,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
           <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0">
             <span style="flex:1" data-i18n="通知使用权">通知使用权</span>
             <span id="permNotif" style="font-size:12px; opacity:.7">—</span>
-            <button style="font-size:11px; padding:3px 10px" onclick="mcpPermGrant('notif')" title="需要 Shizuku 才能免手动设置">开启</button>
+            <button style="font-size:11px; padding:3px 10px" onclick="mcpPermGrant('notif')" title="需要 Shizuku 才能免手动设置" data-es="开启">开启</button>
           </div>
           <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0; margin-top:2px">
             <span style="flex:1" data-i18n="允许模型发短信（不可逆）">允许模型发短信（不可逆）</span>
@@ -1088,7 +1089,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
             <span style="flex:1" data-i18n="允许模型操作界面（谨慎）">允许模型操作界面（谨慎）</span>
             <label class="switch"><input type="checkbox" id="svcMcpScopeUi" onchange="svcUiScopeToggle(this)"><span class="knob"></span></label>
           </div>
-          <div style="font-size:12px; opacity:.65; margin-top:2px; line-height:1.4">开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。</div>
+          <div style="font-size:12px; opacity:.65; margin-top:2px; line-height:1.4" data-es="开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。">开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。</div>
           <div class="btn-row" style="display:flex; gap:8px; margin-top:8px">
             <button id="btnMcpPermGrant" style="flex:1" onclick="mcpPermGrant('all')" data-i18n-t="授权读权限">授权读权限</button>
             <button id="btnMcpPermSend" style="flex:1" onclick="mcpPermGrant('send_sms')" data-i18n-t="授权发短信">授权发短信</button>
@@ -1102,7 +1103,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
     <div class="page" id="pageOutbox">
       <div class="card" id="outboxCfgCard">
         <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span data-i18n="主动推送">主动推送</span></div>
-        <div class="prow" style="display:block"><div class="plabel" style="margin-bottom:4px"><div data-i18n="状态">状态</div></div><span id="outboxCfgState" class="dim-line" style="display:block;line-height:1.45;word-break:break-word;">未运行</span></div>
+        <div class="prow" style="display:block"><div class="plabel" style="margin-bottom:4px"><div data-i18n="状态">状态</div></div><span id="outboxCfgState" class="dim-line" style="display:block;line-height:1.45;word-break:break-word;" data-es="未运行">未运行</span></div>
         <div style="display:flex; gap:6px; margin-top:10px">
           <input id="svcOutboxEp" placeholder="http://192.168.100.223:8642" inputmode="url"
                  style="flex:1; min-width:0; font-size:12px; padding:6px 8px; background:var(--surface2,#1d222b); color:inherit; border:1px solid var(--line,#2a2f3a); border-radius:8px" />
@@ -1119,7 +1120,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
           <button style="font-size:12px; padding:6px 10px" onclick="outboxSaveKey()" data-i18n-t="保存">保存</button>
         </div>
         <button style="width:100%; margin-top:8px; font-size:13px; padding:8px 10px" onclick="outboxTest()" data-i18n-t="发测试推送">发测试推送</button>
-        <div style="font-size:12px; opacity:.62; margin-top:8px; line-height:1.45">手机只把「发生了什么」推给 agent（已脱敏、按白名单、聚合 + 每小时限流 + 勿扰只排队）；说什么、做什么由 agent 决定。事件先落本地，推送失败不丢。</div>
+        <div style="font-size:12px; opacity:.62; margin-top:8px; line-height:1.45" data-es="手机只把「发生了什么」推给 agent（已脱敏、按白名单、聚合 + 每小时限流 + 勿扰只排队）；说什么、做什么由 agent 决定。事件先落本地，推送失败不丢。">手机只把「发生了什么」推给 agent（已脱敏、按白名单、聚合 + 每小时限流 + 勿扰只排队）；说什么、做什么由 agent 决定。事件先落本地，推送失败不丢。</div>
       </div>
       <button id="btnOutboxMain" onclick="outboxMainToggle()" data-i18n-t="启动服务">启动服务</button>
     </div>
@@ -1145,8 +1146,8 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
     <div class="box">
       <p id="confirmText"></p>
       <div class="row">
-        <button onclick="confirmCancel()">取消</button>
-        <button class="danger" id="confirmOkBtn" onclick="confirmOk()">仍要启动</button>
+        <button onclick="confirmCancel()" data-es="取消">取消</button>
+        <button class="danger" id="confirmOkBtn" onclick="confirmOk()" data-es="仍要启动">仍要启动</button>
       </div>
     </div>
   </div>
@@ -1183,6 +1184,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
     <button id="wAccept" onclick="welcomeAccept()" data-i18n="我已知晓，开始使用">我已知晓，开始使用</button>
   </div>
 
+<script src="es.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
