@@ -697,6 +697,7 @@ final class LlamaServerManager {
 
     private void startExec(final String[] cmd, final boolean htpEngine, final String powerMode) {
         final String nativeDir = ctx.getApplicationInfo().nativeLibraryDir;
+        android.util.Log.i("npullm", "[exec] " + java.util.Arrays.toString(cmd));
         // v0.4.1: File.canExecute() can return false on some ROMs for the
         // app's own nativeLibraryDir even though exec succeeds (verified:
         // llama-npu.apk v1.1 ran NPU inference). Warn, never block — the
@@ -791,6 +792,24 @@ final class LlamaServerManager {
     /** vc69: htp-only env overlay file (see applyExecEnvPolicy overload). */
     static final String HTP_ENV_OVERLAY = "/storage/emulated/0/Download/npullm-htp-env.json";
 
+    /**
+     * vc211 逃逸阀：npullm-htp-env.json 里写 "vendor_src":"apk" → 强制用捆绑 vendor 库
+     * （等价 vc210 行为）。零机型分支，纯配置回滚，不用卸包。读失败一律返回 false。
+     */
+    private boolean forceBundledVendor() {
+        try {
+            File f = new File(HTP_ENV_OVERLAY);
+            if (!f.isFile()) return false;
+            byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
+            String s = new String(b, "UTF-8").replace(" ", "");
+            boolean forced = s.contains("\"vendor_src\":\"apk\"");
+            if (forced) logLine("[vqti] 逃逸阀命中: vendor_src=apk（强制捆绑 vendor 库）");
+            return forced;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private String readHtpEnvOverlay() {
         try {
             File f = new File(HTP_ENV_OVERLAY);
@@ -840,39 +859,46 @@ final class LlamaServerManager {
             // A17 的 liblog 需要 __hash_memory → CANNOT LINK。stub 目录追加
             // libc++.so -> /system/lib64/libc++.so，系统新库按 soname 胜出。
             // 独立 try/catch：失败只记日志不阻断（旧系统本就有可用的捆绑 libc++）。
+            // vc210（S23U 回归修复）：原 vc118 无条件把 libc++.so 指向系统库，
+            // 在 Android 14/OneUI 上把捆绑的全符号 libc++ 也遮蔽了 → 捆绑
+            // libhidlbase.so 的 UND `_ZTVNSt3__114basic_ifstream...` 无解 →
+            // dlopen(libhidlbase) 失败 → libcdsprpc 连带失败 → HTP 注册为空 →
+            // `--device HTP0` 报 invalid device（真机 logcat 实锤）。
+            // 现改能力门：系统库覆盖捆绑闭包所索要的全部 C++ 符号才建链，
+            // 否则删旧链、退回捆绑全符号库。判据只用二进制，零机型分支。
             try {
                 java.util.List<String> sl = new java.util.ArrayList<>();
-                int n = SysLibStubs.ensure(stubDir, new String[]{"libc++.so"}, "/system/lib64", sl);
+                File bundleCxx = new File(nativeDir, "libc++.so");
+                File[] closure = SysLibStubs.closureLibs(new File(nativeDir),
+                        SysLibStubs.LIBCXX_CONSUMERS);
+                int n = SysLibStubs.ensureGated(stubDir, "libc++.so", "/system/lib64",
+                        bundleCxx, closure, sl);
                 for (String line : sl) logLine(line);
-                if (n > 0) logLine("[syslib-stub] htp 路径 libc++.so 已指向系统库（A17 遮蔽修复）");
+                if (n > 0) {
+                    logLine("[syslib-stub] htp 路径 libc++.so 已指向系统库（A17 遮蔽修复）");
+                } else {
+                    logLine("[syslib-stub] htp 路径维持捆绑全符号 libc++（闭包符号优先）");
+                }
             } catch (Throwable t) {
                 logLine("[syslib-stub] libc++.so symlink 创建失败（维持捆绑库解析，旧系统不受影响）: " + t);
             }
             pb.environment().put("LD_LIBRARY_PATH", stubDir.getPath() + ":" + nativeDir);
-            // vc97: some OEM package managers silently skip non-"lib*" APK
-            // entries (Samsung Android14, Ace3P 8Gen3):
-            // vendor.qti.hardware.dsp-V1-ndk.so never lands in nativeDir ->
-            // libcdsprpc DT_NEED breaks -> HTP enumerates empty ("invalid
-            // device"). Self-extract it into filesDir/vqti and prepend to the
-            // search path. No-op on devices whose PM already extracted it.
+            // vc211: DSP vendor 库源选择（S23U err 114 / open session 0x72 修复）。
+            // 114 == AEE_ECONNREFUSED（Hexagon SDK AEEStdErr.h）= 连 DSPRPC_GET_DSP_INFO
+            // 都被拒 → client libcdsprpc 与设备 adsprpcd/DSP 固件不同代际；捆绑版取自
+            // A16 机型，S23U 是 A14/OneUI。故：设备 /vendor/lib64 版可读且符号齐全时整套
+            // 前置（复制到私有目录绕开命名空间隔离），否则维持捆绑（= vc210 行为）。
+            // 详解与判据见 VendorDsp；逃逸阀 npullm-htp-env.json 里 "vendor_src":"apk"。
             try {
-                File vqInNative = new File(nativeDir, "vendor.qti.hardware.dsp-V1-ndk.so");
-                if (!vqInNative.canRead()) {
-                    File vqApk = new File(ctx.getApplicationInfo().sourceDir);
-                    StringBuilder vqErr = new StringBuilder(); // vc113/A2: surface the cause
-                    File vqDir = extractVqti(vqApk,
-                            new File(ctx.getFilesDir().getPath(), "vqti"),
-                            "lib/arm64-v8a/vendor.qti.hardware.dsp-V1-ndk.so",
-                            vqApk.lastModified(), vqErr);
-                    if (vqDir != null) {
-                        pb.environment().put("LD_LIBRARY_PATH",
-                                stubDir.getPath() + ":" + vqDir.getPath() + ":" + nativeDir);
-                        logLine("[vqti] vendor.qti DSP 库已自解: " + vqDir.getPath());
-                    } else {
-                        logLine("[vqti] vendor.qti DSP 库自解不可用（"
-                                + (vqErr.length() == 0 ? "unknown" : vqErr.toString())
-                                + "）——此类机型 NPU 档可能 invalid device");
-                    }
+                java.util.List<String> vl = new java.util.ArrayList<>();
+                File vqDir = VendorDsp.prepare(new File(ctx.getApplicationInfo().sourceDir),
+                        new File(ctx.getFilesDir().getPath(), "vqti"),
+                        new File(nativeDir), forceBundledVendor(), vl);
+                for (String line : vl) logLine(line);
+                if (vqDir != null) {
+                    pb.environment().put("LD_LIBRARY_PATH",
+                            stubDir.getPath() + ":" + vqDir.getPath() + ":" + nativeDir);
+                    logLine("[vqti] vendor 目录已前置: " + vqDir.getPath());
                 }
             } catch (Throwable t) {
                 logLine("[vqti] 自解异常: " + t);
@@ -1289,6 +1315,15 @@ final class LlamaServerManager {
                 cmd.add(more[i]);
             }
         }
+
+        // vc199: chat 工具档的前提 —— 带 tools 的请求在无 --jinja 时被服务端
+        // 直接拒绝（上游 server-common.cpp："tools param requires --jinja flag"），
+        // 模型连工具表都看不到，只回纯文本。extraArgs 已显式给了就不再重复。
+        boolean hasJinja = false;
+        for (int i = 0; i < cmd.size(); i++) {
+            if ("--jinja".equals(cmd.get(i))) { hasJinja = true; break; }
+        }
+        if (!hasJinja) cmd.add("--jinja");
 
         cmd.add("--host");
         cmd.add(host);

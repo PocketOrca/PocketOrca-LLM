@@ -23,7 +23,7 @@ import com.dawoer.npullm.mcp.McpToolDef;
 import org.json.JSONObject;
 
 /**
- * device.state：L0 零权限，agent 的"出门前看一眼"。
+ * device_state：L0 零权限，agent 的"出门前看一眼"。
  * 不含前台应用与锁屏态（那两个要 Shizuku，见 S3）。
  */
 public final class ToolDeviceState implements McpToolDef.Executor {
@@ -36,7 +36,7 @@ public final class ToolDeviceState implements McpToolDef.Executor {
 
     public static McpToolDef def(Context ctx) {
         return new McpToolDef(
-                "device.state",
+                "device_state",
                 "设备状态",
                 "返回手机电量、充电、温度、存储、内存、网络类型、屏幕亮度与音量、亮屏状态。仅在需要了解设备环境时调用。",
                 McpParamCheck.objectSchema(new JSONObject(), null),

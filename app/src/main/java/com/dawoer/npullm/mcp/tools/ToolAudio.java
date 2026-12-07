@@ -12,7 +12,7 @@ import com.dawoer.npullm.mcp.shell.ShellClient;
 import org.json.JSONObject;
 
 /**
- * vc190：audio.set_volume —— 调音量（媒体/铃声/闹钟/通话/系统/通知）。
+ * vc190：audio_set_volume —— 调音量（媒体/铃声/闹钟/通话/系统/通知）。
  *
  * 为什么单独一个工具：**音量不是 settings key**，`settings put system volume_*` 不存在，
  * settings 白名单里永远不会有它。音量只能走 AudioManager / AudioService。
@@ -20,7 +20,7 @@ import org.json.JSONObject;
  * 双路执行（先便宜后兜底）：
  *   1. 进程内 AudioManager（L0，MODIFY_AUDIO_SETTINGS 是 normal 权限，声明即授予）
  *   2. 读回不一致且 Shizuku 就绪 → shell `/system/bin/cmd media_session volume ...`（S25 实测通路）
- * 判定一律以**读回值**为准，不信返回值（与 settings.set 同一护栏原则）。
+ * 判定一律以**读回值**为准，不信返回值（与 settings_set 同一护栏原则）。
  */
 public final class ToolAudio implements McpToolDef.Executor {
 
@@ -40,11 +40,11 @@ public final class ToolAudio implements McpToolDef.Executor {
             props.put("level", McpParamCheck.schemaInteger("目标音量百分比 0-100，仅 action=set 时必填", 0, 100, -1));
         } catch (Exception ignored) { }
         return new McpToolDef(
-                "audio.set_volume",
+                "audio_set_volume",
                 "调节音量",
                 "调节手机音量。stream 选音频流（music 媒体 / ring 铃声 / alarm 闹钟 / call 通话音 / "
                         + "system 系统音 / notification 通知），action=up/down 调一档，set 配 level(0-100) 定值，"
-                        + "get 只读当前档位。执行后读回校验，未生效即报失败。音量不是系统设置项，不要用 settings.set 改音量。",
+                        + "get 只读当前档位。执行后读回校验，未生效即报失败。音量不是系统设置项，不要用 settings_set 改音量。",
                 McpParamCheck.objectSchema(props, null),
                 McpToolDef.LEVEL_REVERSIBLE,
                 new ToolAudio(ctx));

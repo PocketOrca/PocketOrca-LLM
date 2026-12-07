@@ -1,5 +1,7 @@
 package com.dawoer.npullm.mcp;
 
+import com.dawoer.npullm.mcp.access.NotificationCollector;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -31,7 +33,7 @@ public final class McpServer {
     public interface PermSource { String json(); }
     private volatile PermSource permSource;
     /**
-     * vc186：环境诊断（由 Android 层提供）。HTTP GET /diagnose 与 MCP 工具 device.diagnose
+     * vc186：环境诊断（由 Android 层提供）。HTTP GET /diagnose 与 MCP 工具 device_diagnose
      * 共用同一实现，保证「agent 看到的」和「人 curl 看到的」永远一致。
      */
     public interface DiagSource { String json(int traceLines, boolean deep); }
@@ -87,6 +89,8 @@ public final class McpServer {
                 hb.put("ok", true);
                 hb.put("proto", PROTO_TAG);
                 hb.put("tools", registry.visibleCount());
+                // vc207：归档条数（静态缓存，无需 Context；-1 = 本次进程还没统计过）
+                hb.put("notif", NotificationCollector.archiveTotalCached());
                 hb.put("server", serverName);
                 hb.put("shizuku", shizukuState);
                 // 实时取：权限可能在 UI 里刚被授予/撤销，快照会骗人
@@ -279,7 +283,7 @@ public final class McpServer {
         return notFound(id);
     }
 
-    public static final String PROTO_TAG = "vc186-mcp3";
+    public static final String PROTO_TAG = "vc220-mcp4";
 
     // ---------------- 内部 ----------------
 

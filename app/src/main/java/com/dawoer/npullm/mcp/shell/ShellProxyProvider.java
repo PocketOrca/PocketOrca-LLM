@@ -15,7 +15,7 @@ import com.dawoer.npullm.mcp.shizuku.ShizukuShell;
  * 为什么必须有这一层（真机实测取证，2026-11-22）：
  *   Shizuku 的 binder 由 ShizukuProvider 分发，而 provider 硬要求 multiprocess=false
  *   → 只有主进程拿得到 binder。日志铁证：同一时刻主进程 "state=ready"、
- *   :mcp 进程 "state=not_running"。而 S3 的 L3 工具（apps.launch / foreground.now /
+ *   :mcp 进程 "state=not_running"。而 S3 的 L3 工具（apps_launch / foreground_now /
  *   settings.*）全都要 shell uid 2000 才能执行，它们却长在 :mcp 进程里。
  *   → 用 exported=false 的同 uid provider 做跨进程转发（:mcp → 主进程 → Shizuku shell）。
  *

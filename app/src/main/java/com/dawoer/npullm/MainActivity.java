@@ -81,6 +81,8 @@ public class MainActivity extends Activity {
     private WebView web;               // package-private: accessed by static nested Bridge
     private LlamaServerManager server; // package-private likewise
     private final ServerChatStreamer chat = new ServerChatStreamer();
+    /** vc197：chat 工具循环（工具档开启时替代 chat 走 AgentLoop）。 */
+    private final ChatAgentLoop chatAgent = new ChatAgentLoop();
     private Bridge bridge;
     private SharedPreferences prefs;
     /** vc179: OnBackInvokedCallback is registered at most once per Activity. */
@@ -188,6 +190,7 @@ public class MainActivity extends Activity {
         server.setUi(new UiForwarder(this));
         // Chat page SSE callbacks: push deltas into the WebView (spec §3.5)
         chat.setCallbacks(new ChatUiBridge(this));
+        chatAgent.setCallbacks(new ChatUiBridge(this));
         // vc99 C1: stale chat media from previous sessions never carries over;
         // a pending "new chat" request (button pressed before process death)
         // is applied now that the WebView is fresh.
@@ -470,6 +473,152 @@ public class MainActivity extends Activity {
         web.post(() -> web.evaluateJavascript(js, null));
     }
 
+    /** vc197：chat 工具集（vc206 起 6 个）的 tools 数组 JSON。走 McpSelfClient.tools()（真 HTTP），
+     *  按白名单裁剪到 chat 工具档（vc206 收窄到 6 个，见 CHAT_TOOLS_WANT）。
+     *  MCP 服务未运行/取不到 → 空串（JS 端不挂 tools，请求退化为普通对话）。 */
+    /** vc201: chat 工具档精选名单（装箱与诊断共用一份，防两处漂移）。
+     *  vc206: 收窄为 6 个「小模型也能调对」的工具 —— 语义化设置 4 + device_state + sms_list。
+     *  UI 五件套（ui_dump/ui_tap/ui_tap_xy/ui_type/ui_back）与小模型易错的
+     *  apps_launch（包名幻觉）/audio_set_volume（action+level 耦合）/notifications_list/
+     *  foreground_now 一律不进 chat 档，等 agent runtime 做了确定性 workflow 再开放。 */
+    static final String[] CHAT_TOOLS_WANT = {"set_brightness","set_font_size","set_screen_timeout","set_night_mode",
+            "device_state","sms_list"};
+
+    /**
+     * vc201: 工具档诊断。chatToolsListJson 给模型用的那份是"结果"，这份是"为什么"——
+     * 空表时必须能说清是 MCP 没起、key 不对、还是 schema 被判非法剔除（后者是
+     * 真机实测踩过的形态：模型回答里说"工具里没有亮度"）。
+     */
+    String chatToolsInfoJson() {
+        JSONObject out = new JSONObject();
+        try {
+            String raw = com.dawoer.npullm.mcp.McpSelfClient.tools(getApplicationContext());
+            out.put("raw_len", raw == null ? 0 : raw.length());
+            JSONObject o = new JSONObject(raw == null || raw.isEmpty() ? "{}" : raw);
+            boolean ok = o.optBoolean("ok", false);
+            out.put("ok", ok);
+            if (!ok) {
+                out.put("why", o.optString("error", o.optString("rpc_error", "MCP 调用失败")));
+                out.put("count", 0);
+                return out.toString();
+            }
+            JSONArray all = o.optJSONArray("tools");
+            out.put("mcp_total", all == null ? 0 : all.length());
+            java.util.HashSet<String> keep = new java.util.HashSet<>();
+            for (int i = 0; i < CHAT_TOOLS_WANT.length; i++) keep.add(CHAT_TOOLS_WANT[i]);
+            JSONArray names = new JSONArray();
+            JSONArray skipped = new JSONArray();
+            JSONArray missing = new JSONArray();
+            if (all != null) {
+                for (int i = 0; i < all.length(); i++) {
+                    JSONObject t = all.optJSONObject(i);
+                    if (t == null) continue;
+                    String n = t.optString("name", "");
+                    if (!keep.contains(n)) continue;
+                    JSONObject schema = t.optJSONObject("inputSchema");
+                    if (schema == null) schema = new JSONObject();
+                    if (validToolSchema(schema)) names.put(n);
+                    else skipped.put(n);
+                }
+            }
+            // 名单里但 MCP 根本没给的工具（权限/scope 裁剪）也要报出来
+            for (int i = 0; i < CHAT_TOOLS_WANT.length; i++) {
+                boolean hit = false;
+                for (int j = 0; j < names.length(); j++) if (CHAT_TOOLS_WANT[i].equals(names.optString(j))) hit = true;
+                for (int j = 0; j < skipped.length(); j++) if (CHAT_TOOLS_WANT[i].equals(skipped.optString(j))) hit = true;
+                if (!hit) missing.put(CHAT_TOOLS_WANT[i]);
+            }
+            out.put("count", names.length());
+            out.put("names", names);
+            out.put("skipped", skipped);
+            out.put("missing", missing);
+            if (names.length() == 0) {
+                out.put("why", all == null || all.length() == 0
+                        ? "MCP 工具列表为空（服务没开或权限全关）"
+                        : "6 个精选工具一个都没到（跳过 " + skipped.length() + "，缺失 " + missing.length() + "）");
+            }
+        } catch (Throwable e) {
+            try {
+                out.put("ok", false);
+                out.put("count", 0);
+                out.put("why", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+            } catch (Throwable ignored) { }
+        }
+        return out.toString();
+    }
+
+    String chatToolsListJson() {
+        android.content.Context ctx = getApplicationContext();
+        String raw = com.dawoer.npullm.mcp.McpSelfClient.tools(ctx);
+        try {
+            JSONObject o = new JSONObject(raw);
+            if (!o.optBoolean("ok", false)) return "";
+            JSONArray all = o.optJSONArray("tools");
+            if (all == null) return "";
+            String[] want = CHAT_TOOLS_WANT;
+            java.util.HashSet<String> keep = new java.util.HashSet<>();
+            for (String w : want) keep.add(w);
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject t = all.optJSONObject(i);
+                if (t == null) continue;
+                String n = t.optString("name", "");
+                if (keep.contains(n)) {
+                    // vc197 §2.3：描述加固 —— ui_dump 补 WebView 空树提示
+                    String d = t.optString("description", "");
+                    if ("ui_dump".equals(n) && !d.contains("count:0")) {
+                        d += " 注意：WebView/Flutter 应用（含本 App 自己的页面）无障碍树为空（count:0），"
+                           + "此时不要反复重试 dump，改用截图+ui_tap_xy 或让用户手动操作。";
+                    }
+                    // vc199：MCP tools/list 给的是 {name,description,inputSchema}，
+                    // llama-server(OpenAI 兼容) 只认 {type:"function",function:{
+                    // name,description,parameters}} —— 不包装等于没传工具。
+                    JSONObject fn = new JSONObject();
+                    fn.put("name", n);
+                    fn.put("description", d);
+                    JSONObject schema = t.optJSONObject("inputSchema");
+                    if (schema == null) {
+                        schema = new JSONObject();
+                        schema.put("type", "object");
+                    }
+                    // vc200: 非法 JSON Schema 会让 llama-server 建 grammar 时 500，
+                    // 一个坏工具拖垮整份工具表 —— 剔除它，其余的照发。
+                    if (!validToolSchema(schema)) {
+                        android.util.Log.w("chatTools", "skip invalid schema: " + n);
+                        continue;
+                    }
+                    fn.put("parameters", schema);
+                    JSONObject wrap = new JSONObject();
+                    wrap.put("type", "function");
+                    wrap.put("function", fn);
+                    out.put(wrap);
+                }
+            }
+            return out.length() == 0 ? "" : out.toString();
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    /**
+     * vc200: 工具 schema 合法性最小守卫。JSON Schema 要求 properties 的每个值都是
+     * schema 对象；非对象值（数组/字符串/数字）会让 llama.cpp 的 tool grammar 构建
+     * 直接失败（实测 500 "schema must be an object"）。纯 org.json，无 android 依赖，
+     * JVM 可直接测 —— 所以这里不打日志（android.util.Log 在 JVM 里是 Stub!），
+     * 由调用方记录。
+     */
+    static boolean validToolSchema(JSONObject schema) {
+        if (schema == null) return false;
+        JSONObject props = schema.optJSONObject("properties");
+        if (props == null) return true;
+        java.util.Iterator<String> it = props.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (!(props.opt(k) instanceof JSONObject)) return false;
+        }
+        return true;
+    }
+
     static String jq(String s) {
         if (s == null) return "null";
         StringBuilder sb = new StringBuilder("\"");
@@ -684,7 +833,7 @@ public class MainActivity extends Activity {
     }
 
     /** Chat page SSE → JS bridge. d8-safe static nested + WeakReference. */
-    static final class ChatUiBridge implements ServerChatStreamer.Callbacks {
+    static final class ChatUiBridge implements ServerChatStreamer.Callbacks, ChatAgentLoop.Callbacks {
         private final java.lang.ref.WeakReference<MainActivity> act;
         ChatUiBridge(MainActivity a) { act = new java.lang.ref.WeakReference<>(a); }
         @Override public void onChunk(String text) {
@@ -695,6 +844,11 @@ public class MainActivity extends Activity {
         @Override public void onReasoning(String text) {
             MainActivity a = act.get();
             if (a != null) a.evalJs("window.onChatReasoning && window.onChatReasoning(" + jq(text) + ")");
+        }
+        /** vc197: 工具调用行（⟡ ui_tap(3)），灰色显示，不混正文、不进 chat.db。 */
+        @Override public void onTool(String line) {
+            MainActivity a = act.get();
+            if (a != null) a.evalJs("window.onChatTool && window.onChatTool(" + jq(line) + ")");
         }
         @Override public void onDone(String status, String statsJson) {
             MainActivity a = act.get();
@@ -2035,6 +2189,17 @@ public class MainActivity extends Activity {
             if (a.server == null) return;
             int port = a.server.currentPort();
             // vc104: local server may require Bearer auth (--api-key).
+            // vc197: 工具档开启（body 带 tools）时走 ChatAgentLoop（MCP 工具循环）
+            if (send != null && send.contains("\"tools\"")) {
+                // vc202 取证：确认这通请求真的带 tools 进了 Agent 循环
+                android.util.Log.i("chatStart", "agent-loop path, body="
+                        + (send == null ? 0 : send.length()) + " chars");
+                a.chatAgent.start("http://127.0.0.1:" + port + "/v1/chat/completions", send,
+                        a.server.apiKeyPlain());
+                return;
+            }
+            android.util.Log.i("chatStart", "plain chat path, body="
+                    + (send == null ? 0 : send.length()) + " chars, hasTools=false");
             a.chat.start("http://127.0.0.1:" + port + "/v1/chat/completions", send,
                     a.server.apiKeyPlain());
         }
@@ -2252,6 +2417,7 @@ public class MainActivity extends Activity {
         public void chatAbort() {
             MainActivity a = act.get();
             if (a != null) a.chat.abort();
+            if (a != null) a.chatAgent.abort();
         }
 
         /** vc91: persisted --sleep-idle-seconds value (0 = disabled). */
@@ -2439,7 +2605,7 @@ public class MainActivity extends Activity {
             return com.dawoer.npullm.mcp.access.PermSnapshot.grant(a, which);
         }
 
-        /** 全部 scope 开关（目前只有 messages.send）。 */
+        /** 全部 scope 开关（目前只有 messages_send）。 */
         @JavascriptInterface
         public String mcpScopeGet() {
             MainActivity a = act.get();
@@ -2470,6 +2636,38 @@ public class MainActivity extends Activity {
          * 所以运行中必须停→起才会换到新 key。返回新 key 指纹（原文只走复制按钮）。
          * 外部客户端（8T / Claude Desktop）不会自动换 → 必须提示用户同步更新。
          */
+        /** vc192：MCP 工具面板——拉 tools/list（走 127.0.0.1 真接口，鉴权不跳过）。 */
+        @JavascriptInterface
+        public String mcpTools() {
+            MainActivity a = act.get();
+            if (a == null) return "{\"ok\":false,\"error\":\"activity gone\"}";
+            return com.dawoer.npullm.mcp.McpSelfClient.tools(a.getApplicationContext());
+        }
+
+        /** vc192：执行单个工具。argsJson 必须是 JSON 对象字符串。 */
+        @JavascriptInterface
+        public String mcpCall(final String name, final String argsJson) {
+            MainActivity a = act.get();
+            if (a == null) return "{\"ok\":false,\"error\":\"activity gone\"}";
+            return com.dawoer.npullm.mcp.McpSelfClient.call(a.getApplicationContext(), name, argsJson);
+        }
+
+        /** vc197：chat 工具集（vc206 起 6 个）的 tools 数组 JSON；MCP 未起/取不到回空串=不挂工具。 */
+        @JavascriptInterface
+        public String chatToolsList() {
+            MainActivity a = act.get();
+            if (a == null) return "";
+            return a.chatToolsListJson();
+        }
+
+        /** vc201: 工具档诊断（开开关时 toast 用）。 */
+        @JavascriptInterface
+        public String chatToolsInfo() {
+            MainActivity a = act.get();
+            if (a == null) return "{\"count\":0,\"why\":\"no activity\"}";
+            return a.chatToolsInfoJson();
+        }
+
         @JavascriptInterface
         public String mcpKeyReset() {
             MainActivity a = act.get();
@@ -2481,16 +2679,25 @@ public class MainActivity extends Activity {
             } catch (Throwable ignored) { }
             String k = com.dawoer.npullm.mcp.McpConfig.resetKey(c);
             if (wasOn) {
-                try {
-                    com.dawoer.npullm.mcp.transport.McpForegroundService.stop(c);
-                    com.dawoer.npullm.mcp.transport.McpForegroundService.start(c);
-                } catch (Throwable ignored) { }
+                // vc213：stop 是异步的，紧接着 start 常被并到同一实例（onCreate 不再走），
+                // 服务端仍握着旧 key → 外部客户端拿新 key 401。必须等端口真的落地/真的起来。
+                try { com.dawoer.npullm.mcp.transport.McpForegroundService.stop(c); } catch (Throwable ignored) { }
+                long t0 = System.currentTimeMillis();
+                while (a.tcpProbe(8086, 150) && System.currentTimeMillis() - t0 < 3000L) {
+                    try { Thread.sleep(100L); } catch (InterruptedException ignored) { }
+                }
+                try { com.dawoer.npullm.mcp.transport.McpForegroundService.start(c); } catch (Throwable ignored) { }
+                t0 = System.currentTimeMillis();
+                while (!a.tcpProbe(8086, 150) && System.currentTimeMillis() - t0 < 3000L) {
+                    try { Thread.sleep(100L); } catch (InterruptedException ignored) { }
+                }
             }
             org.json.JSONObject o = new org.json.JSONObject();
             try {
                 o.put("ok", k != null);
                 o.put("key_fp", k == null ? "" : k.substring(Math.max(0, k.length() - 4)));
                 o.put("restarted", wasOn);
+                o.put("alive", a.tcpProbe(8086, 200));
             } catch (Exception ignored) { }
             return o.toString();
         }
@@ -2542,6 +2749,61 @@ public class MainActivity extends Activity {
                 return "{\"ok\":false}";
             }
         }
+
+        /** vc220：清空待投递（pending + failed，不可恢复；已投递不受影响）。 */
+        @JavascriptInterface
+        public String mcpOutboxClear() {
+            MainActivity a = act.get();
+            if (a == null) return "{\"ok\":false}";
+            android.content.Context c = a.getApplicationContext();
+            int n = com.dawoer.npullm.mcp.outbox.OutboxStore.clearPending(c);
+            try {
+                org.json.JSONObject o = com.dawoer.npullm.mcp.outbox.OutboxWorker.status(c);
+                o.put("ok", true);
+                o.put("cleared", n);
+                return o.toString();
+            } catch (Throwable t) {
+                return "{\"ok\":false}";
+            }
+        }
+
+        // ===== vc208: 通知汇总管道（三态/定时/定量/立即汇总）=====
+
+        /** 管道状态：配置 + 未消费条数 + 上次推送/原因 + 一行状态文案。 */
+        @JavascriptInterface
+        public String notifPipeStatus() {
+            MainActivity a = act.get();
+            if (a == null) return "{}";
+            return com.dawoer.npullm.mcp.notif.NotifRunner.status(a.getApplicationContext()).toString();
+        }
+
+        /** 只接受白名单键：pipeline / period_min / count / min_gap_min / max_wakes / agent_scope / nick。 */
+        @JavascriptInterface
+        public String notifPipeSet(final String key, final String value) {
+            MainActivity a = act.get();
+            if (a == null) return "{\"ok\":false}";
+            return com.dawoer.npullm.mcp.notif.NotifRunner.setConfig(
+                    a.getApplicationContext(), key, value).toString();
+        }
+
+        /** 立即汇总：人主动点，不受 min_gap/预算约束（DESIGN §4.1）。 */
+        @JavascriptInterface
+        public String notifPipePush() {
+            MainActivity a = act.get();
+            if (a == null) return "{\"ok\":false}";
+            return com.dawoer.npullm.mcp.notif.NotifRunner.pushNow(
+                    a.getApplicationContext()).toString();
+        }
+
+        /** vc214: 通知栏汇总被点开 → JS 取一次即清，跳到「通知汇总」卡。 */
+        @JavascriptInterface
+        public String digestTakeFocus() {
+            MainActivity a = act.get();
+            if (a == null) return "0";
+            return com.dawoer.npullm.mcp.notif.NotifModel.takeFocus(
+                    a.getApplicationContext()) ? "1" : "0";
+        }
+
         /** 只接受四个白名单键：enabled / endpoint / key / whitelist（不给任意键写入口）。 */
         @JavascriptInterface
         public String mcpOutboxSet(final String key, final String value) {
@@ -2841,16 +3103,60 @@ public class MainActivity extends Activity {
 
         // ===== vc147: 聊天记忆（chat.db 持久化 + 记忆召回）=====
 
-        /** 落一条聊天消息（role=user/assistant）。返回 id；-1=空/重复/失败。 */
+        /** vc219: 落一条聊天消息（role=user/assistant，seg=当前对话段）。返回 id；-1=空/重复/失败。 */
         @JavascriptInterface
-        public long chatSave(final String role, final String content) {
+        public long chatSave(final String role, final String content, final String segStr) {
             MainActivity a = act.get();
             if (a == null) return -1L;
+            long seg = 0L;
+            try { seg = Long.parseLong(String.valueOf(segStr).trim()); } catch (Throwable ignore) {}
             try {
                 return ChatStore.get(a.getApplicationContext())
-                        .append(ChatStore.MAIN_CID, role, content, System.currentTimeMillis());
+                        .append(ChatStore.MAIN_CID, role, content, System.currentTimeMillis(), seg);
             } catch (Throwable t) {
                 return -1L;
+            }
+        }
+
+        /** vc219: 开启新对话段，infoJson={model,engine,ctx,maxtok,caps}。返回段 id。 */
+        @JavascriptInterface
+        public long chatSegStart(final String infoJson) {
+            MainActivity a = act.get();
+            if (a == null) return 0L;
+            try {
+                return ChatStore.get(a.getApplicationContext())
+                        .segStart(ChatStore.MAIN_CID, infoJson);
+            } catch (Throwable t) {
+                return 0L;
+            }
+        }
+
+        /** vc219: 每段模型快照 [{id,ts,model,engine,ctx,maxtok,caps}]。 */
+        @JavascriptInterface
+        public String chatSegList() {
+            MainActivity a = act.get();
+            if (a == null) return "[]";
+            try {
+                return ChatStore.get(a.getApplicationContext()).segList(ChatStore.MAIN_CID);
+            } catch (Throwable t) {
+                return "[]";
+            }
+        }
+
+        /** vc219: 向上翻页（id小于 beforeId 的最近 limit 条）。beforeId<=0 = 最新一页。 */
+        @JavascriptInterface
+        public String chatPage(final String beforeId, final String limit) {
+            MainActivity a = act.get();
+            if (a == null) return "[]";
+            long before = 0L;
+            int lim = 50;
+            try { before = Long.parseLong(String.valueOf(beforeId).trim()); } catch (Throwable ignore) {}
+            try { lim = Integer.parseInt(String.valueOf(limit).trim()); } catch (Throwable ignore) {}
+            try {
+                return ChatStore.get(a.getApplicationContext())
+                        .page(ChatStore.MAIN_CID, before, lim);
+            } catch (Throwable t) {
+                return "[]";
             }
         }
 

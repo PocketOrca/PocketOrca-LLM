@@ -11,7 +11,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * events.poll（vc185）：outbox 事实源。
+ * events_poll（vc185）：outbox 事实源。
  *
  * 「推是触发、拉是事实源」：推送（/v1/runs）只负责叫醒 agent，agent 被叫醒后
  * 用 seq 游标把事件补齐——网络抖一下、进程被杀一次，推送丢了也能靠它复原。
@@ -32,7 +32,7 @@ public final class ToolEvents implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "events.poll",
+                "events_poll",
                 "拉取手机推送事件",
                 "按 seq 游标返回手机侧事件（通知/短信/来电/电量等，已脱敏）。"
                         + "当收到推送唤醒或需要补齐遗漏事件时调用；since_seq 用上次返回的最大 seq。",

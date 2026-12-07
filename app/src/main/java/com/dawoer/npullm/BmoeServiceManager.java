@@ -135,8 +135,16 @@ final class BmoeServiceManager {
             File sysStub = new File(app.getCacheDir(), "syslib-stub");
             sysStubPath = sysStub.getPath(); // 先取路径再 ensure：部分成功也前置（缺失条目自然回落 libDir）
             java.util.List<String> sl = new java.util.ArrayList<>();
-            SysLibStubs.ensure(sysStub, new String[]{"libc++.so", "libdmabufheap.so"}, "/system/lib64", sl);
+            // vc210：libc++.so 走能力门（系统库覆盖捆绑闭包的 C++ 符号才建链，
+            // 否则退回捆绑全符号库；S23U/OneUI 上系统 libc++ 缺 basic_ifstream
+            // vtable 会让 libhidlbase/libcdsprpc 断链）。libdmabufheap.so 仍无条件
+            // 前置（A17 的 3 参 Alloc 需求，与本门无关）。
+            int n = SysLibStubs.ensureGated(sysStub, "libc++.so", "/system/lib64",
+                    new File(nativeDir, "libc++.so"),
+                    SysLibStubs.closureLibs(new File(nativeDir), SysLibStubs.LIBCXX_CONSUMERS), sl);
+            SysLibStubs.ensure(sysStub, new String[]{"libdmabufheap.so"}, "/system/lib64", sl);
             for (String line : sl) host.bmoeLog(line);
+            if (n == 0) host.bmoeLog("[syslib-stub] bmoe 路径维持捆绑全符号 libc++（闭包符号优先）");
         } catch (Throwable t) {
             host.bmoeLog("[syslib-stub] bmoe 路径系统库 symlink 失败（维持现状解析，旧系统零回归）: " + t);
             sysStubPath = null;

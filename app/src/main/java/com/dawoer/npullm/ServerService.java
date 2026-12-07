@@ -45,7 +45,8 @@ public class ServerService extends Service {
     // llama_server channel stays on-device but goes unused.
     static final String CHANNEL_ID = "llama_server_v2";
     static final int NOTIF_ID = 42;
-    static final String ACTION_STOP = "com.dawoer.npullm.STOP_SERVER";
+    public static final String ACTION_STOP = "com.dawoer.npullm.STOP_SERVER";
+
     static final long WATCHDOG_MS = 30000;
     /** v1.3.1: reborn after swipe-away (remove task). */
     static final String ACTION_REBORN = "com.dawoer.npullm.REBORN_SERVER";

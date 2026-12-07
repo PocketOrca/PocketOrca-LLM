@@ -17,7 +17,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * sms.list（L2，READ_SMS）：读手机短信（收发都在内）。
+ * sms_list（L2，READ_SMS）：读手机短信（收发都在内）。
  *
  * 走 ContentResolver 而不是 Shizuku `content query`：结构化、列名稳定、不受 shell 输出格式漂移影响。
  * 正文一律过 McpRedact（验证码脱敏是资损防线），要原文必须 include_sensitive=true 且留 trace。
@@ -44,7 +44,7 @@ public final class ToolSms implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "sms.list",
+                "sms_list",
                 "读取手机短信",
                 "返回手机最近收到的短信（号码、时间、类型、正文）。仅在用户明确要求查看短信时调用。"
                         + "验证码类内容默认脱敏为 ****；号码本身不脱敏（需要识别是谁发的）。",
@@ -122,7 +122,7 @@ public final class ToolSms implements McpToolDef.Executor {
                     o.put("read", c.getInt(5) == 1);
                     o.put("thread_id", c.getLong(6));
                 } catch (Exception e) {
-                    // 单行字段失败不许打掉整条工具（S1 device.state 的教训）
+                    // 单行字段失败不许打掉整条工具（S1 device_state 的教训）
                     try { o.put("err", String.valueOf(e.getClass().getSimpleName())); } catch (Exception ignored) { }
                 }
                 arr.put(o);
@@ -144,7 +144,7 @@ public final class ToolSms implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         if (sensitive && trace != null) {
-            trace.proto("sensitive_read sms.list count=" + arr.length() + " address=" + address);
+            trace.proto("sensitive_read sms_list count=" + arr.length() + " address=" + address);
         }
         return McpResult.json(out);
     }

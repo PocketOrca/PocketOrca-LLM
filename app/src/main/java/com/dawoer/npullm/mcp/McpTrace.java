@@ -10,7 +10,7 @@ import org.json.JSONObject;
  *
  * 两条出口：
  *   1) Sink → logcat（联调时现场看，随时会丢）；
- *   2) McpTraceFile → files/mcp/trace.jsonl（滚动 1 份，可被 device.diagnose 读回）。
+ *   2) McpTraceFile → files/mcp/trace.jsonl（滚动 1 份，可被 device_diagnose 读回）。
  *
  * 只存 argsHash，不存原始参数 —— 通知/短信正文、号码、验证码都不进日志。
  */

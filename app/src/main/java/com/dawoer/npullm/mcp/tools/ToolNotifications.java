@@ -15,7 +15,7 @@ import org.json.JSONObject;
 import java.util.List;
 
 /**
- * notifications.list：L1（通知使用权）。
+ * notifications_list：L1（通知使用权）。
  * 默认脱敏；include_sensitive=true 才给原文，且必须留 trace。
  */
 public final class ToolNotifications implements McpToolDef.Executor {
@@ -38,7 +38,7 @@ public final class ToolNotifications implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "notifications.list",
+                "notifications_list",
                 "读取手机通知",
                 "返回手机最近收到的通知（应用、标题、正文、时间）。仅在用户明确要求查看通知时调用。验证码类内容默认脱敏为 ****。"
                         + "只包含本服务启用之后的通知，历史通知无法获取。",
@@ -74,7 +74,7 @@ public final class ToolNotifications implements McpToolDef.Executor {
                 }
                 c.put("time", o.optLong("time", 0L));
                 c.put("category", o.isNull("category") ? JSONObject.NULL : o.optString("category", ""));
-                c.put("key", o.optString("key", ""));
+
             } catch (Exception ignored) { }
             arr.put(c);
         }
@@ -88,7 +88,7 @@ public final class ToolNotifications implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         if (sensitive && trace != null) {
-            trace.proto("sensitive_read notifications.list count=" + arr.length() + " app=" + app);
+            trace.proto("sensitive_read notifications_list count=" + arr.length() + " app=" + app);
         }
         return McpResult.json(out);
     }

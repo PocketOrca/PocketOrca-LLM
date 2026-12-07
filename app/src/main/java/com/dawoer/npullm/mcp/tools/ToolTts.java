@@ -19,7 +19,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * tts.speak（vc185）：让手机开口说话。
+ * tts_speak（vc185）：让手机开口说话。
  *
  * 没有这个工具，outbox 唤醒了 agent 也只能发文字——「手机主动说一句」这条闭环缺的就是它。
  * 通路复用现成的 TTS 服务：:mcp 进程 POST 127.0.0.1:8084 /v1/audio/speech（meta=1 拿文件路径），
@@ -47,7 +47,7 @@ public final class ToolTts implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "tts.speak",
+                "tts_speak",
                 "让手机说话",
                 "把文本合成语音并用手机扬声器播出（覆盖当前正在播放的语音）。"
                         + "用于通知用户、播报提醒。需要手机已导入 TTS 模型并启动语音服务。",

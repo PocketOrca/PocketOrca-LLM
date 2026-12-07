@@ -14,7 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * contacts.list（L2，READ_CONTACTS）：找人/找号码。
+ * contacts_list（L2，READ_CONTACTS）：找人/找号码。
  * 一人多号会出多行（同一 contact_id），不做分组 —— 模型要的是"号码"，不是树。
  */
 public final class ToolContacts implements McpToolDef.Executor {
@@ -35,7 +35,7 @@ public final class ToolContacts implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "contacts.list",
+                "contacts_list",
                 "查询手机联系人",
                 "按姓名或号码查手机通讯录，返回姓名+号码+号码类型。用户说「找一下某某的电话」时调用。",
                 McpParamCheck.objectSchema(props, null),

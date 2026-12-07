@@ -12,7 +12,7 @@ import com.dawoer.npullm.mcp.shell.ShellClient;
 import org.json.JSONObject;
 
 /**
- * vc183（S3）L3 工具：apps.launch + foreground.now。
+ * vc183（S3）L3 工具：apps_launch + foreground_now。
  *
  * 都要 shell uid 2000：am start 绕 BAL（后台启动限制），dumpsys 拿前台组件（免 USAGE_STATS 特殊授权）。
  * 闸门 = Shizuku ready，未就绪时工具**不进 tools/list**（与 S2 的权限即可见性一致）。
@@ -25,7 +25,7 @@ public final class ToolApps {
 
     private ToolApps() {}
 
-    /** apps.launch：按包名启动应用。 */
+    /** apps_launch：按包名启动应用。 */
     public static McpToolDef defLaunch(Context ctx, McpTrace trace) {
         JSONObject props = new JSONObject();
         try {
@@ -33,11 +33,14 @@ public final class ToolApps {
             props.put("activity", McpParamCheck.schemaString("可选：指定 Activity（如 .ui.LauncherUI 或全名）；不填则用系统的 LAUNCHER 入口"));
         } catch (Exception ignored) { }
         return new McpToolDef(
-                "apps.launch",
+                "apps_launch",
                 "打开应用",
-                "按包名启动手机上的应用。用系统 LAUNCHER 入口，不需要无障碍服务。"
+                "【写入】用户要求打开某个应用时一律用本工具，不要用 settings_* 或其他工具代替。"
+                        + "常见映射：打开系统设置=com.android.settings；微信=com.tencent.mm；"
+                        + "相机=com.sec.android.app.camera。其他应用给出包名或用常见反推。"
+                        + "用系统 LAUNCHER 入口，不需要无障碍服务；"
                         + "返回实际启动的组件名与耗时；应用未安装时返回 NOT_FOUND。"
-                        + "仅在用户要求打开某个应用时调用（不要用它来点界面里的按钮）。",
+                        + "不要用它来点界面里的按钮（那用 ui_tap）。",
                 McpParamCheck.objectSchema(props, new String[]{"package"}),
                 McpToolDef.LEVEL_REVERSIBLE,
                 new Launcher(ctx, trace),
@@ -45,11 +48,11 @@ public final class ToolApps {
                 new ShizukuGate(ctx));
     }
 
-    /** foreground.now：当前前台应用。 */
+    /** foreground_now：当前前台应用。 */
     public static McpToolDef defForeground(Context ctx, McpTrace trace) {
         JSONObject props = new JSONObject();
         return new McpToolDef(
-                "foreground.now",
+                "foreground_now",
                 "查看当前前台应用",
                 "返回手机当前前台显示的应用与界面（包名 + Activity）。用来确认用户现在在用什么，"
                         + "或验证上一步启动/跳转是否成功。锁屏或界面切换瞬间可能返回系统界面。",
@@ -74,7 +77,7 @@ public final class ToolApps {
         }
     }
 
-    /** apps.launch 执行器。 */
+    /** apps_launch 执行器。 */
     static final class Launcher implements McpToolDef.Executor {
         private final Context ctx;
         private final McpTrace trace;
@@ -132,12 +135,12 @@ public final class ToolApps {
             if (!ok) {
                 return McpResult.error("INTERNAL", "启动失败: " + clip(rs.out.length() > 0 ? rs.out : rs.err));
             }
-            if (trace != null) trace.proto("apps.launch " + comp + " " + ms + "ms");
+            if (trace != null) trace.proto("apps_launch " + comp + " " + ms + "ms");
             return McpResult.json(o);
         }
     }
 
-    /** foreground.now 执行器。 */
+    /** foreground_now 执行器。 */
     static final class Foreground implements McpToolDef.Executor {
         private final Context ctx;
         private final McpTrace trace;
@@ -175,7 +178,7 @@ public final class ToolApps {
                 o.put("package", pkg);
                 o.put("activity", i > 0 ? comp.substring(i + 1) : "");
             } catch (Exception ignored) { }
-            if (trace != null) trace.proto("foreground.now " + comp);
+            if (trace != null) trace.proto("foreground_now " + comp);
             return McpResult.json(o);
         }
     }

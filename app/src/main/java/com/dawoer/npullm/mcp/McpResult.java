@@ -45,6 +45,30 @@ public final class McpResult {
         return new McpResult(false, arr);
     }
 
+    /**
+     * vc191：图片 + 元信息。MCP content 数组允许混合类型，
+     * 客户端能看图、agent 也能读到宽高/耗时/via 这些可判定的事实。
+     */
+    public static McpResult imageWithMeta(String mimeType, String base64, JSONObject meta) {
+        JSONArray arr = new JSONArray();
+        JSONObject item = new JSONObject();
+        try {
+            item.put("type", "image");
+            item.put("data", base64 == null ? "" : base64);
+            item.put("mimeType", mimeType == null ? "image/png" : mimeType);
+        } catch (Exception ignored) { }
+        arr.put(item);
+        if (meta != null) {
+            JSONObject t = new JSONObject();
+            try {
+                t.put("type", "text");
+                t.put("text", meta.toString());
+            } catch (Exception ignored) { }
+            arr.put(t);
+        }
+        return new McpResult(false, arr);
+    }
+
     /** reason 用固定词表：PERMISSION_DENIED / NOT_AVAILABLE / NOT_FOUND / LOCKED / INVALID_ARGUMENT / TIMEOUT / INTERNAL。 */
     public static McpResult error(String reason, String human) {
         return new McpResult(true, textBody(reason + ": " + (human == null ? "" : human)));

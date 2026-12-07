@@ -220,7 +220,7 @@ public final class McpOutboxLogic {
         return now + backoffMs(attempts);
     }
 
-    /** 重试耗尽：5 次后 failed（不再投递，也不删，留给 events.poll 看）。 */
+    /** 重试耗尽：5 次后 failed（不再投递，也不删，留给 events_poll 看）。 */
     public static boolean exhausted(int attempts) {
         return attempts >= MAX_ATTEMPTS;
     }
@@ -343,8 +343,8 @@ public final class McpOutboxLogic {
                     .append(e.optString("body_excerpt", "").length() > 0 ? " — " : "")
                     .append(e.optString("body_excerpt", ""));
         }
-        sb.append("\n可用 events.poll(since_seq=").append(lastSeq)
-                .append(") 取完整事件，或 notifications.list 看通知原文。是否需要开口说话用 tts.speak。");
+        sb.append("\n可用 events_poll(since_seq=").append(lastSeq)
+                .append(") 取完整事件，或 notifications_list 看通知原文。是否需要开口说话用 tts_speak。");
         return sb.toString();
     }
 

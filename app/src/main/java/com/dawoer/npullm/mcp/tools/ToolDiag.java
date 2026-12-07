@@ -15,6 +15,7 @@ import com.dawoer.npullm.mcp.access.NotificationCollector;
 import com.dawoer.npullm.mcp.access.Permissions;
 import com.dawoer.npullm.mcp.diag.McpDiagLogic;
 import com.dawoer.npullm.mcp.diag.McpTraceFile;
+import com.dawoer.npullm.mcp.outbox.OutboxStore;
 import com.dawoer.npullm.mcp.outbox.OutboxWorker;
 import com.dawoer.npullm.mcp.shell.ShellClient;
 import com.dawoer.npullm.mcp.transport.McpForegroundService;
@@ -26,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * vc186：device.diagnose —— 环境自诊（L0 只读，无权限依赖）。
+ * vc186：device_diagnose —— 环境自诊（L0 只读，无权限依赖）。
  *
  * 来自 google/artemis `mobile_diagnose` 的启发：agent 失败后第一件事不该是猜或重试，
  * 而是拿一份「哪一环断了 + 按顺序怎么修」。这也是我们「静默失败率=0」的唯一可执行抓手。
@@ -59,7 +60,7 @@ public final class ToolDiag implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "device.diagnose",
+                "device_diagnose",
                 "检查手机端服务是否正常",
                 "检查 MCP 服务链路：HTTP 服务、key、通知使用权、Shizuku、运行时权限、scope 开关、"
                         + "可投递性、存储空间，并附最近失败调用。verdict=blocked 表示服务本身没起来，"
@@ -100,12 +101,28 @@ public final class ToolDiag implements McpToolDef.Executor {
         // 2) 通知使用权（一次性系统开关）
         boolean nlsEnabled = nlsEnabled();
         checks.add(McpDiagLogic.bool("notif_access", nlsEnabled,
-                "通知使用权已授予", "通知使用权未授予（notifications.list 读不到任何通知）",
+                "通知使用权已授予", "通知使用权未授予（notifications_list 读不到任何通知）",
                 "在「手机权限」面板点「通知使用权 → 开启」（Shizuku 就绪时零点击）"));
         checks.add(NotificationCollector.isConnected()
                 ? McpDiagLogic.ok("notif_connected", "采集器已连接，缓存 " + NotificationCollector.size() + " 条")
                 : McpDiagLogic.warn("notif_connected", "采集器未连接",
                         "先确认通知使用权，再重开 MCP 服务（服务重启后才会重连）"));
+
+        // 2b) 通知归档（vc207）：条数/最老/未消费，一条 check 说明白
+        try {
+            org.json.JSONObject na = OutboxStore.notifStats(ctx, System.currentTimeMillis());
+            int total = na.optInt("total", 0);
+            long oldest = na.optLong("oldest_ts", 0L);
+            checks.add(total > 0
+                    ? McpDiagLogic.ok("notif_archive", "归档 " + total + " 条，最老 "
+                            + (oldest > 0 ? String.valueOf(oldest) : "-") + "，未消费 "
+                            + na.optInt("unconsumed", 0))
+                    : McpDiagLogic.warn("notif_archive", "归档 0 条（还没有显性通知入库）",
+                            "确认通知使用权已开；静默/系统/常驻通知按设计不入库，属正常"));
+        } catch (Throwable t) {
+            checks.add(McpDiagLogic.warn("notif_archive", "归档读取失败: " + t.getClass().getSimpleName(),
+                    "重开 MCP 服务；仍失败看 /health 的 notif 字段与 trace"));
+        }
 
         // 3) Shizuku（L3 全部依赖它）
         String sz = ShellClient.state(ctx);
@@ -122,8 +139,7 @@ public final class ToolDiag implements McpToolDef.Executor {
         String[][] pm = new String[][]{
                 {"sms", Permissions.READ_SMS},
                 {"calllog", Permissions.READ_CALL_LOG},
-                {"contacts", Permissions.READ_CONTACTS},
-                {"send_sms", Permissions.SEND_SMS}
+                {"contacts", Permissions.READ_CONTACTS}
         };
         for (String[] one : pm) {
             boolean g = Permissions.granted(ctx, one[1]);
@@ -134,10 +150,8 @@ public final class ToolDiag implements McpToolDef.Executor {
             }
         }
 
-        // 5) scope 开关（不可逆 / GUI）
-        boolean sendScope = McpScope.enabled(ctx, McpScope.SEND_SMS);
+        // 5) scope 开关（GUI；vc213 起发短信工具已移除，不再有 send scope）
         boolean uiScope = McpScope.enabled(ctx, McpScope.UI);
-        checks.add(McpDiagLogic.ok("scope_messages_send", sendScope ? "已开通" : "未开通（messages.send 不可见）"));
         if (uiScope && !szReady) {
             checks.add(McpDiagLogic.warn("scope_ui", "已开通但 Shizuku 未就绪 → ui.* 仍不可见",
                     "重新激活 Shizuku（无线调试），否则 GUI 三件套不会出现在 tools/list"));
@@ -151,7 +165,7 @@ public final class ToolDiag implements McpToolDef.Executor {
             checks.add(McpDiagLogic.warn("tools", "工具注册表未接入", "服务未启动时属正常"));
         } else if (visible > 15) {
             checks.add(McpDiagLogic.warn("tools", "可见工具 " + visible + " 个，超过 15 个临界点",
-                    "关掉用不上的 scope（ui.control / messages.send）以提高模型选准率"));
+                    "关掉用不上的 scope（ui_control）以提高模型选准率"));
         } else {
             checks.add(McpDiagLogic.ok("tools", "可见工具 " + visible + " 个"));
         }
@@ -192,6 +206,11 @@ public final class ToolDiag implements McpToolDef.Executor {
             extra.put("perms", perms);
             extra.put("visible_tools", visible);
             extra.put("dev", android.os.Build.MODEL + "/sdk" + android.os.Build.VERSION.SDK_INT);
+            // vc207：通知归档三数（DESIGN §6.1 验收项；查询/导出都用得上）
+            org.json.JSONObject na = OutboxStore.notifStats(ctx, System.currentTimeMillis());
+            extra.put("notif_archive_total", na.optInt("total", 0));
+            extra.put("notif_archive_oldest_ts", na.optLong("oldest_ts", 0L));
+            extra.put("notif_unconsumed", na.optInt("unconsumed", 0));
         } catch (Exception ignored) { }
 
         return McpDiagLogic.json(checks, extra, tail);
