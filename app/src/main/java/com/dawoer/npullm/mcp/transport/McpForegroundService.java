@@ -25,14 +25,17 @@ import com.dawoer.npullm.mcp.shizuku.ShizukuShell;
 import com.dawoer.npullm.mcp.access.Permissions;
 import com.dawoer.npullm.mcp.tools.ToolEvents;
 import com.dawoer.npullm.mcp.tools.ToolTts;
+import com.dawoer.npullm.mcp.tools.ToolClipboard;
+import com.dawoer.npullm.mcp.tools.ToolScreen;
 import com.dawoer.npullm.mcp.tools.ToolCallLog;
 import com.dawoer.npullm.mcp.tools.ToolContacts;
 import com.dawoer.npullm.mcp.tools.ToolDeviceState;
-import com.dawoer.npullm.mcp.tools.ToolMessageSend;
 import com.dawoer.npullm.mcp.tools.ToolNotifications;
+import com.dawoer.npullm.mcp.tools.ToolNotifArchive;
 import com.dawoer.npullm.mcp.tools.ToolSms;
 import com.dawoer.npullm.mcp.tools.ToolApps;
 import com.dawoer.npullm.mcp.tools.ToolSettings;
+import com.dawoer.npullm.mcp.tools.ToolSemanticSettings;
 import com.dawoer.npullm.mcp.tools.ToolDiag;
 import com.dawoer.npullm.mcp.tools.ToolUi;
 import com.dawoer.npullm.mcp.tools.ToolAudio;
@@ -83,6 +86,9 @@ public final class McpForegroundService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        // vc213：:mcp 是独立进程，必须自己 init 语音配置。缺这句 SpeechConfig.app == null
+        // → gateKey() 恒空 → tts_speak 永远报「语音服务尚未初始化」（TTS 明明在跑）。
+        com.dawoer.npullm.speech.SpeechConfig.init(getApplicationContext());
         startAsForeground();
         startServer();
     }
@@ -147,23 +153,41 @@ public final class McpForegroundService extends Service {
         // S1 工具：零运行时权限（通知使用权是一次性开关，不是运行时弹窗）
         reg.register(ToolDeviceState.def(this));
         reg.register(ToolNotifications.def(this, trace));
+        // vc207：通知归档（只读；scope notif_archive 默认开）。stats→export 是 agent 的固定用法。
+        reg.register(ToolNotifArchive.defStats(this));
+        reg.register(ToolNotifArchive.defQuery(this));
+        reg.register(ToolNotifArchive.defExport(this));
         // S2 工具：L2 运行时权限，闸门=实时 checkSelfPermission，未授权不出现在 tools/list
         reg.register(ToolSms.def(this, trace));
         reg.register(ToolCallLog.def(this));
         reg.register(ToolContacts.def(this));
-        reg.register(ToolMessageSend.def(this, trace));   // 不可逆 + scope，默认隐藏
         // S3 工具：L3 = shell uid 2000，闸门=Shizuku ready（未激活时不进 tools/list）
         reg.register(ToolApps.defLaunch(this, trace));
         reg.register(ToolApps.defForeground(this, trace));
         reg.register(ToolSettings.defGet(this, trace));
         reg.register(ToolSettings.defSet(this, trace));
-        // vc184 S4：GUI 三件套，闸门 = Shizuku ready + scope ui.control（默认关，开了才进 tools/list）
+        // vc197：语义化设置工具（参数=用户语义，内部换算走 McpSettingsLogic，
+        // 执行复用白名单+写后读回校验；通用 settings_set 保留给外部 agent）
+        reg.register(ToolSemanticSettings.defBrightness(this, trace));
+        reg.register(ToolSemanticSettings.defFontSize(this, trace));
+        reg.register(ToolSemanticSettings.defScreenTimeout(this, trace));
+        reg.register(ToolSemanticSettings.defNightMode(this, trace));
+        // vc184 S4：GUI 三件套，闸门 = Shizuku ready + scope ui_control（默认关，开了才进 tools/list）
         reg.register(ToolUi.defDump(this, trace));
         reg.register(ToolUi.defTap(this, trace));
         reg.register(ToolUi.defSwipe(this, trace));
+        // vc193：坐标三件套（自绘 UI 唯一的操作路径 + 返回键逃生门）。同一 UiGate：Shizuku + scope ui_control
+        reg.register(ToolUi.defTapXy(this, trace));
+        reg.register(ToolUi.defSwipeXy(this, trace));
+        reg.register(ToolUi.defBack(this, trace));
         // vc185 S5：outbox 事实源 + 让手机开口（无其中一个，"收到短信→手机主动说"就断链）
         reg.register(ToolEvents.def(this));
         reg.register(ToolTts.def(this));
+        // vc191：文本输入（中文唯一可靠路径）+ 剪贴板写 + 单帧截图
+        // 前两个解决「点进输入框却打不了字」，截图解决「WebView/Flutter 的 dump 是空树」
+        reg.register(ToolClipboard.def(this));
+        reg.register(ToolUi.defType(this, trace));
+        reg.register(ToolScreen.def(this));
         // vc190：音量（不是 settings key，只能走 AudioManager / media_session）
         reg.register(ToolAudio.def(this));
         // vc186：环境自诊（L0 只读）。agent 失败后先看它，不要靠猜、不要盲目重试。
@@ -171,8 +195,13 @@ public final class McpForegroundService extends Service {
 
         ShizukuShell.init(this);
 
+        // vc213：版本串取包真值。原来写死 "1.5.2"，v1.5.3 之后对外 /info 一直在撒谎。
+        String appVer = "unknown";
+        try {
+            appVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable ignored) { }
         core = new McpServer(key, McpConfig.allowOrigins(this), reg, trace, rate,
-                "PocketOrca-LLM", "1.5.2");
+                "PocketOrca-LLM", appVer);
         core.setShizukuState(ShellClient.state(this));
         core.setPermSource(new PermSnap(this));
         core.setDiagSource(new DiagSnap(this, reg));
@@ -210,7 +239,7 @@ public final class McpForegroundService extends Service {
         }
     }
 
-    /** /diagnose 的数据源：与 device.diagnose 工具共用 ToolDiag.build，两边永不分叉。 */
+    /** /diagnose 的数据源：与 device_diagnose 工具共用 ToolDiag.build，两边永不分叉。 */
     private static final class DiagSnap implements McpServer.DiagSource {
         private final Context ctx;
         private final McpToolRegistry reg;

@@ -6,7 +6,11 @@ package com.dawoer.npullm.mcp;
  */
 public final class McpReply {
 
-    public static final String JSON = "application/json";
+    /**
+     * vc204 修复：显式带 charset。NanoHTTPD 生成响应时用 ContentType(mimeType).getEncoding()，
+     * 不带 charset 会回退 US-ASCII，把中文按字节打成 '?'。JSON 恒 UTF-8（RFC 8259 §8.1）。
+     */
+    public static final String JSON = "application/json; charset=utf-8";
 
     public final int status;
     public final String contentType;

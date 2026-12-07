@@ -106,6 +106,12 @@ svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none;
 #btnWsAddrCopy.done { color: var(--ok); border-color: var(--ok); }
 #btnWs.on { background: var(--primary); color: #fff; }
 #btnKb.on { background: var(--primary); color: #fff; }
+/* vc219: 分段卡（新对话边界，微信式系统消息） */
+#chatScroll .segcard { align-self: center; max-width: 88%; margin: 8px 0 2px; padding: 8px 12px;
+  border: 1px dashed var(--border); border-radius: 10px; background: var(--surface);
+  color: var(--dim); font-size: 12px; line-height: 1.6; text-align: left; }
+#chatScroll .segcard .sc-t { font-weight: 600; color: var(--text); font-size: 12.5px; margin-bottom: 2px; }
+#chatScroll .segcard .sc-l { white-space: normal; word-break: break-all; }
 #btnWs.searching { opacity: .5; }
 /* vc136: engine card = collapsible drawer, rows use .prow + .switch */
 #engDrawer { display: none; flex-direction: column; gap: 0; padding: 2px 0; }
@@ -406,7 +412,20 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
 .svc-key-label { flex: none; }
 /* vc158: 知识库服务 Key 行与推理服务同款；vc180: TTS/ASR 一并收齐
    —— 关键值 flex:1 撑开，复制按钮才贴右缘与其它卡对齐 */
-#svcInfKey, #svcRagKey, #svcSpeechKey, #svcAsrKey { flex: 1; min-width: 0; word-break: break-all; }
+#svcInfKey, #svcRagKey, #svcSpeechKey, #svcAsrKey, #svcMcpKey { flex: 1; min-width: 0; word-break: break-all; }
+/* vc215/vc216: 二级页与 RAG/TTS/ASR 完全同一套卡片/行/按钮语法 */
+#pageMcp, #pageOutbox { gap: 7px; padding: 2px 12px 10px; }
+#pageMcp .card, #pageOutbox .card { padding: 9px 11px; }
+#pageMcp .card-title, #pageOutbox .card-title { margin-bottom: 3px; }
+#pageMcp .prow, #pageOutbox .prow { padding: 6px 2px; }
+#pageMcp .card button, #pageOutbox .card button { flex: none; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+#pageMcp .card button:active, #pageOutbox .card button:active { background: #1d2532; }
+#pageMcp .btn-row, #pageOutbox .btn-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+#pageMcp .card .btn-row > button, #pageOutbox .card .btn-row > button { flex: 1 1 0; min-width: 0; padding: 10px 8px; font-size: 14px; }
+#btnMcpMain, #btnOutboxMain { width: 100%; border: none; border-radius: var(--r-btn); padding: 11px; font-size: 15px; font-weight: 600; cursor: pointer; background: var(--primary); color: #fff; }
+#btnMcpMain:active, #btnOutboxMain:active { background: var(--primary-hi); }
+#btnMcpMain.stop, #btnOutboxMain.stop { background: #7f1d1d; color: #fecaca; }
+.ext-link { color: var(--primary-hi); text-decoration: underline; }
 #svcInfCard, #svcWsCard, #svcRagCard, #svcSpeechCard { padding: 11px 12px; }
 /* chat bubbles: cap absolute width for readability on tablets */
 .bubble { max-width: min(86%, 520px); }
@@ -612,7 +631,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
             <div class="svc-name"><span data-i18n="主动推送">主动推送</span>
               <button class="svc-gear" id="btnSvcOutboxCfg" title="主动推送设置" onclick="event.stopPropagation();gotoPage('pageOutbox')"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
             </div>
-            <div style="display:flex; align-items:center; gap:6px; margin-top:5px"><div class="svc-addr" id="svcOutboxState" style="margin-top:0; flex:1; min-width:0"><span data-i18n-init="未启动 · 端点未配置">未启动 · 端点未配置</span></div><button class="svc-btn" title="复制端点" onclick="event.stopPropagation();copyOutboxEp()"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
+            <div style="display:flex; align-items:center; gap:6px; margin-top:5px"><div class="svc-addr" id="svcOutboxState" style="margin-top:0; flex:1; min-width:0"><span data-i18n-init="未启动 · 端点未配置">未启动 · 端点未配置</span></div></div>
           </div>
         </div>
       </div>
@@ -776,7 +795,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
       </div>
 
       <button id="btnMain" onclick="onMainButton()" data-i18n="启动服务">启动服务</button>
-      <div id="verLine">1.5.2 · llama.cpp (MIT)</div>
+      <div id="verLine">1.5.3 · llama.cpp (MIT)</div>
     </div>
 
     <!-- ================= CLI PAGE ================= -->
@@ -885,9 +904,11 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <button id="btnChatAttach" title="附件 / 会话" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); font-size:16px; display:none;">📎</button>
           <button id="btnWs" title="联网搜索" data-i18n-t="联网搜索" onclick="wsToggle()" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); display:flex; align-items:center; justify-content:center;"><svg class="ic" viewBox="0 0 24 24" style="width:18px; height:18px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+          <button id="btnNewChat" title="新对话（历史保留，不进新上下文）" onclick="window.chatSegNew&&window.chatSegNew()" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); font-size:17px;">➕</button>
           <button id="btnKb" title="本地知识库" onclick="kbToggle()" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); display:flex; align-items:center; justify-content:center; font-size:17px;">📚</button>
           <button id="btnVoiceAsr" title="按住说话（本地 ASR）" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); font-size:17px;">🎤</button>
           <button id="btnVoiceTts" title="朗读上一条回复（本地 TTS）" onclick="chatTtsToggle()" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); font-size:17px;">🔊</button>
+                    <button id="btnChatTools" title="工具档：开启后 Chat 可调用手机工具（MCP）" style="flex:none; width:40px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); font-size:16px; display:flex; align-items:center; justify-content:center;">🛠</button>
           <button id="btnThink" data-i18n-t="思考" title="切换深度思考" style="flex:none; min-width:52px; height:40px; border:none; border-radius:10px; background:var(--surface2); color:var(--dim); font-size:13px; font-weight:600;">思考</button>
           <button id="btnThinkEnd" data-i18n-t="结束思考" style="flex:none; min-width:64px; height:40px; margin-left:auto; border:none; border-radius:10px; background:var(--warn); color:#0e1116; font-size:13px; font-weight:600; display:none;">结束思考</button>
         </div>
@@ -899,8 +920,12 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
 
       <div class="card">
         <div class="card-title" data-i18n-t="使用说明"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>使用说明</div>
-        <div class="srow">
-          <div class="plabel"><div data-i18n="使用说明详见 Github 发布页">使用说明详见 Github 发布页</div></div>
+        <div class="srow" style="flex-direction:column; align-items:stretch; gap:4px;">
+          <div class="plabel"><div style="line-height:1.5;"><span data-i18n="最新版程序/模型文件/操作说明请访问官网地址：">最新版程序/模型文件/操作说明请访问官网地址：</span><a href="#" class="ext-link" onclick="openExt('https://www.pocketorca.com');return false;">www.pocketorca.com</a></div></div>
+        </div>
+        <div class="srow" style="cursor:pointer;" onclick="openExt('https://github.com/PocketOrca/PocketOrca-LLM')">
+          <div class="plabel"><div style="display:flex;align-items:center;gap:8px;"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2A10 10 0 0 0 8.84 21.5c.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5A10 10 0 0 0 12 2z"/></svg><span data-i18n="GitHub 打星支持我们">GitHub 打星支持我们</span></div></div>
+          <span class="chev">›</span>
         </div>
       </div>
 
@@ -1060,70 +1085,77 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
         <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><b id="mcpCfgState" class="idle">off</b></div>
         <div class="prow"><div class="plabel"><div data-i18n="端口">端口</div></div><span class="dim-line" style="flex:1;text-align:right;">8086 · /mcp</span></div>
         <div class="prow"><div class="plabel"><div>Key：</div></div><span id="mcpCfgKey" class="dim-line" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-es="启动后生成">启动后生成</span><button onclick="copyMcpKey()" data-i18n="复制">复制</button><button onclick="mcpKeyReset()" data-i18n="重置">重置</button></div>
-        <!-- vc187: 权限/scope 从服务页搬来。权限状态即工具可见性：
-             未授予时对应工具根本不出现在 tools/list，所以这里要如实显示。 -->
-        <div id="svcMcpPerm" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--line, #2a2f3a)">
-          <div style="display:flex; align-items:center; justify-content:space-between; font-size:13px; opacity:.85; margin-bottom:6px">
-            <span data-i18n="手机权限">手机权限</span>
-            <span id="mcpPermState" style="font-size:12px; opacity:.7"></span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0">
-            <span style="flex:1" data-i18n="短信">短信</span><span id="permSms" style="font-size:12px; opacity:.7">—</span></div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0">
-            <span style="flex:1" data-i18n="通话记录">通话记录</span><span id="permCall" style="font-size:12px; opacity:.7">—</span></div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0">
-            <span style="flex:1" data-i18n="联系人">联系人</span><span id="permContacts" style="font-size:12px; opacity:.7">—</span></div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0">
-            <span style="flex:1" data-i18n="发短信">发短信</span><span id="permSend" style="font-size:12px; opacity:.7">—</span></div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0">
-            <span style="flex:1" data-i18n="通知使用权">通知使用权</span>
-            <span id="permNotif" style="font-size:12px; opacity:.7">—</span>
-            <button style="font-size:11px; padding:3px 10px" onclick="mcpPermGrant('notif')" title="需要 Shizuku 才能免手动设置" data-es="开启">开启</button>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0; margin-top:2px">
-            <span style="flex:1" data-i18n="允许模型发短信（不可逆）">允许模型发短信（不可逆）</span>
-            <label class="switch"><input type="checkbox" id="svcMcpScopeSend" onchange="svcMcpScopeToggle(this)"><span class="knob"></span></label>
-          </div>
-          <!-- vc184: GUI scope。默认关 = ui.dump/tap/swipe 根本不进 tools/list -->
-          <div style="display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 0; margin-top:2px">
-            <span style="flex:1" data-i18n="允许模型操作界面（谨慎）">允许模型操作界面（谨慎）</span>
-            <label class="switch"><input type="checkbox" id="svcMcpScopeUi" onchange="svcUiScopeToggle(this)"><span class="knob"></span></label>
-          </div>
-          <div style="font-size:12px; opacity:.65; margin-top:2px; line-height:1.4" data-es="开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。">开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。</div>
-          <div class="btn-row" style="display:flex; gap:8px; margin-top:8px">
-            <button id="btnMcpPermGrant" style="flex:1" onclick="mcpPermGrant('all')" data-i18n-t="授权读权限">授权读权限</button>
-            <button id="btnMcpPermSend" style="flex:1" onclick="mcpPermGrant('send_sms')" data-i18n-t="授权发短信">授权发短信</button>
-          </div>
-          <div id="mcpPermNote" style="font-size:12px; opacity:.65; margin-top:6px; line-height:1.4"></div>
-        </div>
+      </div>
+      <div class="card" id="mcpPermCard">
+        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span data-i18n="手机权限">手机权限</span><span id="mcpPermState" style="margin-left:auto;font-size:12px;opacity:.6"></span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="短信">短信</div></div><span id="permSms" class="dim-line" style="flex:1;text-align:right;">—</span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="通话记录">通话记录</div></div><span id="permCall" class="dim-line" style="flex:1;text-align:right;">—</span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="联系人">联系人</div></div><span id="permContacts" class="dim-line" style="flex:1;text-align:right;">—</span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="通知使用权">通知使用权</div></div><span id="permNotif" class="dim-line" style="flex:1;text-align:right;">—</span><button onclick="mcpPermGrant('notif')" data-i18n="开启">开启</button></div>
+        <div class="prow"><div class="plabel"><div><span data-i18n="允许模型操作界面（谨慎）">允许模型操作界面（谨慎）</span><div class="phint" data-i18n="开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。">开启后 agent 可读屏并点击（坐标不出手机）；微信/支付宝/银行等应用直接拒绝；息屏锁屏拒绝。</div></div></div><label class="switch"><input type="checkbox" id="svcMcpScopeUi" onchange="svcUiScopeToggle(this)"><span class="knob"></span></label></div>
+        <div class="btn-row"><button id="btnMcpPermGrant" onclick="mcpPermGrant('all')" data-i18n-t="授权读权限">授权读权限</button></div>
+        <div id="mcpPermNote" class="phint" style="margin-top:8px;line-height:1.45"></div>
+      </div>
+      <div class="card" id="mcpToolCard">
+        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 1 0 5 5l-9.4 9.4H3v-7.3z"/></svg><span data-i18n="工具测试">工具测试</span><span id="mcpToolCount" style="margin-left:auto;font-size:12px;opacity:.6">—</span></div>
+        <div class="phint" style="line-height:1.5;margin-bottom:8px" data-i18n="直接调用本机 MCP 接口，与外部 agent 走同一条路（鉴权、协议、序列化都不跳过）。列表随权限与开关实时裁剪：关掉某个 scope，对应工具就不会出现。">直接调用本机 MCP 接口，与外部 agent 走同一条路（鉴权、协议、序列化都不跳过）。列表随权限与开关实时裁剪：关掉某个 scope，对应工具就不会出现。</div>
+        <div class="btn-row"><button id="btnMcpToolRefresh" onclick="mcpToolRefresh()" data-i18n-t="刷新工具列表">刷新工具列表</button></div>
+        <div id="mcpQuickRow" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
+        <div id="mcpToolList" style="font-size:13px;line-height:1.5"></div>
+        <div id="mcpToolResult" style="display:none;margin-top:10px;border-top:1px solid var(--line,#2a2f3a);padding-top:8px"></div>
       </div>
       <button id="btnMcpMain" onclick="mcpMainToggle()" data-i18n-t="启动服务">启动服务</button>
     </div>
 
+
     <div class="page" id="pageOutbox">
       <div class="card" id="outboxCfgCard">
         <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span data-i18n="主动推送">主动推送</span></div>
-        <div class="prow" style="display:block"><div class="plabel" style="margin-bottom:4px"><div data-i18n="状态">状态</div></div><span id="outboxCfgState" class="dim-line" style="display:block;line-height:1.45;word-break:break-word;" data-es="未运行">未运行</span></div>
-        <div style="display:flex; gap:6px; margin-top:10px">
-          <input id="svcOutboxEp" placeholder="http://192.168.100.223:8642" inputmode="url"
-                 style="flex:1; min-width:0; font-size:12px; padding:6px 8px; background:var(--surface2,#1d222b); color:inherit; border:1px solid var(--line,#2a2f3a); border-radius:8px" />
-          <button style="font-size:12px; padding:6px 10px" onclick="outboxSave()" data-i18n-t="保存">保存</button>
-        </div>
-        <div style="display:flex; gap:6px; margin-top:6px">
-          <input id="svcOutboxWl" placeholder="白名单包名，逗号分隔（支持 a.b.*）" inputmode="text"
-                 style="flex:1; min-width:0; font-size:12px; padding:6px 8px; background:var(--surface2,#1d222b); color:inherit; border:1px solid var(--line,#2a2f3a); border-radius:8px" />
-          <button style="font-size:12px; padding:6px 10px" onclick="outboxSaveWl()" data-i18n-t="保存">保存</button>
-        </div>
-        <div style="display:flex; gap:6px; margin-top:6px">
-          <input id="svcOutboxKey" type="password" placeholder="粘贴 8T 的 API_SERVER_KEY" inputmode="text" autocomplete="off"
-                 style="flex:1; min-width:0; font-size:12px; padding:6px 8px; background:var(--surface2,#1d222b); color:inherit; border:1px solid var(--line,#2a2f3a); border-radius:8px" />
-          <button style="font-size:12px; padding:6px 10px" onclick="outboxSaveKey()" data-i18n-t="保存">保存</button>
-        </div>
-        <button style="width:100%; margin-top:8px; font-size:13px; padding:8px 10px" onclick="outboxTest()" data-i18n-t="发测试推送">发测试推送</button>
-        <div style="font-size:12px; opacity:.62; margin-top:8px; line-height:1.45" data-es="手机只把「发生了什么」推给 agent（已脱敏、按白名单、聚合 + 每小时限流 + 勿扰只排队）；说什么、做什么由 agent 决定。事件先落本地，推送失败不丢。">手机只把「发生了什么」推给 agent（已脱敏、按白名单、聚合 + 每小时限流 + 勿扰只排队）；说什么、做什么由 agent 决定。事件先落本地，推送失败不丢。</div>
+        <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><span id="outboxCfgState" class="dim-line" style="flex:1;text-align:right;line-height:1.45;word-break:break-word;" data-es="未运行">未运行</span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="推送端点">推送端点</div></div><input id="svcOutboxEp" placeholder="http://192.168.100.223:8642" inputmode="url" style="flex:1;min-width:0;font-size:13px;"><button onclick="outboxSave()" data-i18n="保存">保存</button></div>
+        <div class="prow" id="svcOutboxWlRow" style="display:none"><div class="plabel"><div data-i18n="白名单">白名单</div></div><input id="svcOutboxWl" placeholder="a.b.c,a.b.*" inputmode="text" style="flex:1;min-width:0;font-size:13px;"><button onclick="outboxSaveWl()" data-i18n="保存">保存</button></div>
+        <div class="prow"><div class="plabel"><div data-i18n="唤醒 Key">唤醒 Key</div></div><input id="svcOutboxKey" type="password" placeholder="API_SERVER_KEY" inputmode="text" autocomplete="off" style="flex:1;min-width:0;font-size:13px;"><button onclick="outboxSaveKey()" data-i18n="保存">保存</button></div>
+        <div class="btn-row"><button onclick="outboxTest()" data-i18n-t="发测试推送">发测试推送</button><button id="btnOutboxClear" onclick="outboxClear()" data-i18n-t="清空待投递">清空待投递</button></div>
+      </div>
+      <div class="card" id="notifPipeCard">
+        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span data-i18n="通知汇总设置">通知汇总设置</span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="状态">状态</div></div><span id="notifPipeState" class="dim-line" style="flex:1;text-align:right;line-height:1.45;word-break:break-word;">未开启</span></div>
+        <div class="prow"><div class="plabel"><div data-i18n="管道">管道</div></div>
+          <select id="notifPipeMode" onchange="notifPipeSet('pipeline',this.value)" style="flex:1;max-width:180px;font-size:13px;">
+            <option value="off" data-i18n="关">关</option>
+            <option value="local" data-i18n="本地">本地</option>
+            <option value="agent" data-i18n="Hermes Agent">Hermes Agent</option>
+            <option value="both" data-i18n="Both">Both</option>
+          </select></div>
+        <div class="prow"><div class="plabel"><div data-i18n="周期">周期</div></div>
+          <select id="notifPipePeriod" onchange="notifPipeSet('period_min',this.value)" style="flex:1;max-width:180px;font-size:13px;">
+            <option value="0" data-i18n="关">关</option>
+            <option value="30">30m</option>
+            <option value="60">1h</option>
+            <option value="180">3h</option>
+            <option value="360">6h</option>
+            <option value="720">12h</option>
+          </select></div>
+        <div class="prow"><div class="plabel"><div data-i18n="定量">定量</div></div>
+          <select id="notifPipeCount" onchange="notifPipeSet('count',this.value)" style="flex:1;max-width:180px;font-size:13px;">
+            <option value="0" data-i18n="关">关</option>
+            <option value="10">10</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="200">200</option>
+            <option value="500">500</option>
+          </select></div>
+        <div class="btn-row"><button id="btnNotifPush" onclick="notifPipePush()" data-i18n-t="立即汇总">立即汇总</button></div>
+        <div class="phint" style="line-height:1.45;margin-top:8px" data-i18n="本地=手机模型出稿（通知栏，不上云）；Hermes Agent=摘要上行由 agent 成文投递；Both=本地粗筛后上行精修。周期关=不定时，定量关=不按量，两者都关只剩手动。定量优先于定时，15 分钟间隔 + 每小时 ≤6 次防打扰；失败不消费，下轮补发。">本地=手机模型出稿（通知栏，不上云）；Hermes Agent=摘要上行由 agent 成文投递；Both=本地粗筛后上行精修。周期关=不定时，定量关=不按量，两者都关只剩手动。定量优先于定时，15 分钟间隔 + 每小时 ≤6 次防打扰；失败不消费，下轮补发。</div>
+      </div>
+      <div class="card" id="notifDigestCard">
+        <div class="card-title"><svg class="ic" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span data-i18n="通知汇总">通知汇总</span></div>
+        <div id="notifDigestMeta" class="dim-line" style="display:block; line-height:1.45; word-break:break-word;">尚无汇总</div>
+        <div id="notifDigestText" style="display:none; margin-top:8px; font-size:13px; line-height:1.6; white-space:pre-wrap; word-break:break-word;"></div>
       </div>
       <button id="btnOutboxMain" onclick="outboxMainToggle()" data-i18n-t="启动服务">启动服务</button>
     </div>
+
 
 
 
@@ -1186,5 +1218,270 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
 
 <script src="es.js"></script>
 <script src="app.js"></script>
+
+<script>
+/* vc192: MCP 工具测试台。ES5，无依赖，只依赖 app.js 暴露的全局 bridge()/toast()。 */
+(function () {
+  var TT = (window.T || function (x) { return x; });
+  var TOAST = (window.toastT || window.toast);
+  var TOOLS = [];
+  var BUSY = false;
+  var PENDING = null, PENDING_AT = 0;
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function safeId(name) { return String(name).replace(/[^A-Za-z0-9]/g, "_"); }
+
+  var PRESETS = [
+    ["读通知", "notifications_list", { limit: 10 }],
+    ["读短信", "sms_list", { limit: 20 }],
+    ["当前前台", "foreground_now", {}],
+    ["设备状态", "device_state", {}],
+    ["音量 50%", "audio_set_volume", { stream: "music", action: "set", level: 50 }],
+    ["看界面", "ui_dump", {}],
+    ["截屏", "screen_capture", {}],
+    ["说一句", "tts_speak", { text: "PocketOrca MCP 测试" }],
+    ["自诊", "device_diagnose", {}]
+  ];
+
+  function renderQuick() {
+    var row = $("mcpQuickRow");
+    if (!row) return;
+    var html = "";
+    for (var i = 0; i < PRESETS.length; i++) {
+      html += '<button style="font-size:12px;padding:4px 10px" onclick="mcpToolRunPreset('
+        + i + ')">' + esc(TT(PRESETS[i][0])) + "</button>";
+    }
+    row.innerHTML = html;
+  }
+
+  function fmtSchema(t) {
+    var sc = t.inputSchema || {};
+    var props = sc.properties || {};
+    var req = sc.required || [];
+    var keys = [];
+    for (var k in props) if (Object.prototype.hasOwnProperty.call(props, k)) keys.push(k);
+    if (!keys.length) return '<div style="font-size:12px;opacity:.55">' + esc(TT("无参数")) + "</div>";
+
+    var html = "";
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i], p = props[k] || {}, id = "mcpArg_" + safeId(t.name) + "_" + safeId(k);
+      var isReq = false;
+      for (var r = 0; r < req.length; r++) if (req[r] === k) isReq = true;
+      var type = p.type || "string";
+      var def = p["default"];
+      var ph = (p.description || "") + (def !== undefined ? TT("（默认 ") + def + TT("）") : "");
+      html += '<div style="display:flex;align-items:center;gap:6px;padding:3px 0">'
+        + '<span style="flex:none;min-width:84px;font-size:12px;opacity:.8">' + esc(k)
+        + (isReq ? '<span style="color:var(--err)">*</span>' : "") + "</span>";
+      if (type === "boolean") {
+        html += '<label class="switch" style="flex:none"><input type="checkbox" id="' + id + '"'
+          + (def === true ? " checked" : "") + '><span class="knob"></span></label>';
+      } else if (type === "integer" || type === "number") {
+        html += '<input id="' + id + '" type="number" style="flex:1;min-width:0" placeholder="' + esc(ph) + '"'
+          + (p.minimum !== undefined ? ' min="' + p.minimum + '"' : "")
+          + (p.maximum !== undefined ? ' max="' + p.maximum + '"' : "") + ">";
+      } else if ((p.description || "").length > 40) {
+        html += '<textarea id="' + id + '" rows="2" style="flex:1;min-width:0" placeholder="' + esc(ph) + '"></textarea>';
+      } else {
+        html += '<input id="' + id + '" type="text" style="flex:1;min-width:0" placeholder="' + esc(ph) + '">';
+      }
+      html += "</div>";
+    }
+    return html;
+  }
+
+  function collect(t) {
+    var sc = t.inputSchema || {}, props = sc.properties || {}, args = {};
+    for (var k in props) {
+      if (!Object.prototype.hasOwnProperty.call(props, k)) continue;
+      var el = $("mcpArg_" + safeId(t.name) + "_" + safeId(k));
+      if (!el) continue;
+      var p = props[k] || {}, type = p.type || "string";
+      if (type === "boolean") { args[k] = !!el.checked; continue; }
+      var v = (el.value == null ? "" : String(el.value)).trim();
+      if (v === "") continue;
+      if (type === "integer") args[k] = parseInt(v, 10);
+      else if (type === "number") args[k] = parseFloat(v);
+      else args[k] = v;
+    }
+    return args;
+  }
+
+  function showResult(obj) {
+    var box = $("mcpToolResult");
+    if (!box) return;
+    box.style.display = "block";
+    box.innerHTML = "";
+
+    var head = document.createElement("div");
+    head.style.cssText = "font-size:12px;display:flex;align-items:center;gap:8px;margin-bottom:6px";
+    var ok = !!obj.ok && !obj.isError;
+    var tag = document.createElement("b");
+    tag.textContent = TT(obj.ok ? (obj.isError ? "工具返回失败" : "成功") : "调用失败");
+    tag.style.color = ok ? "var(--ok,#3fb950)" : "var(--err,#f85149)";
+    head.appendChild(tag);
+    var meta = document.createElement("span");
+    meta.style.cssText = "opacity:.6";
+    meta.textContent = (obj.ms != null ? obj.ms + "ms" : "")
+      + (obj.status ? " · HTTP " + obj.status : "");
+    head.appendChild(meta);
+    box.appendChild(head);
+
+    if (obj.error || obj.rpc_error) {
+      var pre0 = document.createElement("pre");
+      pre0.style.cssText = "white-space:pre-wrap;word-break:break-word;font-size:12px;margin:0;color:var(--err,#f85149)";
+      pre0.textContent = "✗ " + (obj.error || obj.rpc_error);
+      box.appendChild(pre0);
+      return;
+    }
+
+    var content = obj.content || [];
+    for (var i = 0; i < content.length; i++) {
+      var item = content[i] || {};
+      if (item.type === "image") {
+        var img = document.createElement("img");
+        img.src = "data:" + (item.mimeType || "image/png") + ";base64," + (item.data || "");
+        img.style.cssText = "max-width:100%;border-radius:8px;margin-top:6px;display:block";
+        box.appendChild(img);
+      } else {
+        var txt = item.text == null ? "" : String(item.text);
+        var cut = txt.length > 6000;
+        var pre = document.createElement("pre");
+        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;font-size:12px;margin:4px 0 0;max-height:320px;overflow:auto";
+        pre.textContent = cut ? txt.slice(0, 6000) + "\n" + TT("…（已截断，") + txt.length + TT(" 字）") : txt;
+        box.appendChild(pre);
+      }
+    }
+    if (!content.length) {
+      var e = document.createElement("div");
+      e.style.cssText = "font-size:12px;opacity:.6";
+      e.textContent = TT("（无内容）");
+      box.appendChild(e);
+    }
+  }
+
+  function runCall(name, args, destructive) {
+    if (BUSY) { TOAST(TT("上一个调用还没结束")); return; }
+    if (destructive) {
+      var now = Date.now();
+      if (PENDING !== name || now - PENDING_AT > 3000) {
+        PENDING = name; PENDING_AT = now;
+        TOAST(TT("再点一次「执行」确认：") + name + TT("（3 秒内）"));
+        return;
+      }
+      PENDING = null;
+    }
+    BUSY = true;
+    var btn = $("btnMcpToolRefresh");
+    if (btn) btn.disabled = true;
+    var box = $("mcpToolResult");
+    if (box) {
+      box.style.display = "block";
+      box.innerHTML = '<div style="font-size:12px;opacity:.7">' + esc(TT("执行 ")) + esc(name) + " …</div>";
+    }
+    var raw;
+    try {
+      raw = bridge("mcpCall", name, JSON.stringify(args || {}));
+    } catch (e) {
+      raw = '{"ok":false,"error":"桥调用异常：' + String(e && e.message || e).replace(/"/g, "'") + '"}';
+    }
+    BUSY = false;
+    if (btn) btn.disabled = false;
+    var obj;
+    try { obj = JSON.parse(raw || "{}"); } catch (e) { obj = { ok: false, error: TT("返回不是 JSON：") + raw }; }
+    showResult(obj);
+  }
+
+  function renderList() {
+    var list = $("mcpToolList");
+    var cnt = $("mcpToolCount");
+    if (!list) return;
+    if (cnt) cnt.textContent = TOOLS.length + TT(" 个可用");
+
+    if (!TOOLS.length) {
+      list.innerHTML = '<div style="font-size:12px;opacity:.65;line-height:1.5">'
+        + esc(TT("列表为空：MCP 服务没启动，或所有工具都被 scope / 权限关掉了。")) + "</div>";
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < TOOLS.length; i++) {
+      var t = TOOLS[i], an = t.annotations || {};
+      var lvl = TT(an.destructiveHint ? "不可逆" : (an.readOnlyHint ? "只读" : "可逆"));
+      var color = an.destructiveHint ? "var(--err,#f85149)" : (an.readOnlyHint ? "var(--dim,#8b949e)" : "var(--warn,#d29922)");
+      html += '<div style="border-top:1px solid var(--line,#2a2f3a);padding:6px 0">'
+        + '<div style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="mcpToolToggle(' + i + ')">'
+        + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
+        + '<b style="font-weight:600">' + esc(t.name) + "</b>"
+        + '<span style="opacity:.55;font-size:12px;margin-left:6px">' + esc(t.title || "") + "</span></span>"
+        + '<span style="flex:none;font-size:11px;color:' + color + '">' + lvl + "</span>"
+        + '<span style="flex:none;opacity:.4;font-size:12px">▾</span></div>'
+        + '<div id="mcpForm_' + i + '" style="display:none;margin-top:6px">'
+        + fmtSchema(t)
+        + '<div style="display:flex;gap:8px;margin-top:6px">'
+        + '<button style="flex:1;font-size:12px" onclick="mcpToolExec(' + i + ')">' + esc(TT("执行")) + '</button></div>'
+        + '<div style="font-size:11px;opacity:.5;margin-top:4px;line-height:1.4">' + esc(t.description || "") + "</div>"
+        + "</div></div>";
+    }
+    list.innerHTML = html;
+  }
+
+  window.mcpToolRefresh = function () {
+    var raw;
+    try { raw = bridge("mcpTools"); } catch (e) { raw = '{"ok":false,"error":"桥调用异常"}'; }
+    var obj;
+    try { obj = JSON.parse(raw || "{}"); } catch (e) { obj = { ok: false, error: TT("返回不是 JSON") }; }
+    if (!obj.ok) {
+      TOOLS = [];
+      renderList();
+      showResult(obj);
+      return;
+    }
+    TOOLS = obj.tools || [];
+    renderList();
+  };
+
+  window.mcpToolToggle = function (i) {
+    var f = $("mcpForm_" + i);
+    if (!f) return;
+    f.style.display = f.style.display === "none" ? "block" : "none";
+  };
+
+  window.mcpToolExec = function (i) {
+    var t = TOOLS[i];
+    if (!t) return;
+    var an = t.annotations || {};
+    runCall(t.name, collect(t), !!an.destructiveHint);
+  };
+
+  window.mcpToolRunPreset = function (i) {
+    var p = PRESETS[i];
+    if (!p) return;
+    runCall(p[1], p[2], false);
+  };
+
+  renderQuick();
+
+  /* 冷启动先探一次：服务在跑就直接有列表，没跑就显示原因（不猜）。 */
+  setTimeout(function () { try { window.mcpToolRefresh(); } catch (e) { } }, 1200);
+
+  /* 进入 MCP 二级页时自动拉一次列表（gotoPage 在 app.js 里是全局函数）。 */
+  var _gp = window.gotoPage;
+  if (typeof _gp === "function") {
+    window.gotoPage = function (id) {
+      _gp.apply(window, arguments);
+      if (id === "pageMcp") {
+        try { window.mcpToolRefresh(); } catch (e) { }
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>

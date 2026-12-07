@@ -18,9 +18,14 @@ import java.nio.charset.StandardCharsets;
  */
 public final class McpScope {
 
-    public static final String SEND_SMS = "messages.send";
-    /** vc184（S4 GUI）：界面操作 scope。默认关 = ui.dump/ui.tap/ui.swipe 不进 tools/list。 */
-    public static final String UI = "ui.control";
+    public static final String SEND_SMS = "messages_send";
+    /** vc184（S4 GUI）：界面操作 scope。默认关 = ui_dump/ui_tap/ui_swipe 不进 tools/list。 */
+    public static final String UI = "ui_control";
+    /**
+     * vc207：通知归档 scope。**默认开**——它只是只读事实源，关掉只是让 agent 看不见历史，
+     * 不产生任何风险；语义与上面的「不可逆才默认关」不同，故走 enabledDefaultOn。
+     */
+    public static final String NOTIF = "notif_archive";
 
     private static final String FILE = "mcp_scopes.json";
 
@@ -33,6 +38,23 @@ public final class McpScope {
 
     public static boolean enabled(Context ctx, String scope) {
         return parse(read(ctx), scope);
+    }
+
+    /**
+     * 缺省为「开」的 scope（vc207 notif_archive 这类只读事实源）。
+     * 键不存在 → 开；显式写 false 才关。JSON 坏掉按开处理（宁可多给只读工具）。
+     */
+    public static boolean enabledDefaultOn(Context ctx, String scope) {
+        if (ctx == null || scope == null) return true;
+        String json = read(ctx);
+        if (json == null || json.length() == 0) return true;
+        try {
+            JSONObject o = new JSONObject(json);
+            if (!o.has(scope)) return true;
+            return o.optBoolean(scope, true);
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     /** 整份 scope JSON（UI 面板回显用）。 */

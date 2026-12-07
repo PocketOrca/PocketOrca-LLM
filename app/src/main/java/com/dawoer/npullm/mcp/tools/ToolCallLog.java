@@ -14,7 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * calllog.list（L2，READ_CALL_LOG）：读通话记录。
+ * calllog_list（L2，READ_CALL_LOG）：读通话记录。
  * 通话记录里没有验证码这类资损信息，号码/姓名都不脱敏（否则工具没用）。
  */
 public final class ToolCallLog implements McpToolDef.Executor {
@@ -36,7 +36,7 @@ public final class ToolCallLog implements McpToolDef.Executor {
         } catch (Exception ignored) { }
 
         return new McpToolDef(
-                "calllog.list",
+                "calllog_list",
                 "读取通话记录",
                 "返回手机最近的通话记录（号码、备注名、方向、时长、时间）。仅在用户问起通话/未接来电时调用。",
                 McpParamCheck.objectSchema(props, null),

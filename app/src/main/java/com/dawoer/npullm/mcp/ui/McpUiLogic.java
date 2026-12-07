@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * 等于不可用。所以这里做两级回退：子节点文本拼接 → 同 y 邻近文本配对。
  *
  * 铁律：**坐标不出手机**。dump 只把「序号 + 标签」给模型，坐标留在手机侧快照里，
- * 由 ui.tap(index) 查表。模型因此不需要任何坐标能力。
+ * 由 ui_tap(index) 查表。模型因此不需要任何坐标能力。
  */
 public final class McpUiLogic {
 

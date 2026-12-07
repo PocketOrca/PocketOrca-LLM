@@ -128,20 +128,48 @@ public final class SpeechConfig {
 
     // ===================== key 门 =====================
 
+    /**
+     * vc213：key 以**文件**为准。SharedPreferences 是进程内快照，:mcp 进程读 TTS key 时
+     * 拿到的可能是它自己那份旧缓存（甚至在重置后永远读不到新值）→ tts_speak 报「未初始化」/401。
+     * 文件每次现读，跨进程一定一致；prefs 保留为迁移来源与回退。
+     */
+    private static File gateKeyFile(String kind) {
+        Context c = app;
+        return c == null ? null : new File(c.getFilesDir(), "gate_key_" + kindOf(kind) + ".txt");
+    }
+
     public static String gateKey(String kind) {
         String k = kindOf(kind);
+        String fv = readSmall(gateKeyFile(k));
+        if (fv != null) {
+            fv = fv.trim();
+            if (fv.length() > 0) return fv;
+        }
+        // 迁移/回退：老版本只写 SharedPreferences
         SharedPreferences p = prefs();
         String v = p == null ? null : p.getString(k + "_gate_key", null);
         if (v == null && KIND_TTS.equals(k)) {
             v = p == null ? null : p.getString("speech_gate_key", null);
         }
-        return v == null ? "" : v.trim();
+        v = v == null ? "" : v.trim();
+        if (v.length() > 0) writeSmall(gateKeyFile(k), v + "\n");   // 自愈迁移
+        return v;
     }
 
     public static void setGateKey(String kind, String v) {
+        String k = kindOf(kind);
+        String nv = v == null ? "" : v.trim();
+        File f = gateKeyFile(k);
+        if (f != null) {
+            if (nv.length() == 0) {
+                try { f.delete(); } catch (Throwable ignored) { }
+            } else {
+                writeSmall(f, nv + "\n");
+            }
+        }
         SharedPreferences p = prefs();
         if (p != null) {
-            p.edit().putString(kindOf(kind) + "_gate_key", v == null ? "" : v.trim()).apply();
+            p.edit().putString(k + "_gate_key", nv).apply();
         }
     }
 

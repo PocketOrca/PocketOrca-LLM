@@ -12,7 +12,7 @@ import com.dawoer.npullm.mcp.shell.ShellClient;
 import org.json.JSONObject;
 
 /**
- * vc183（S3）L3 工具：settings.get / settings.set。
+ * vc183（S3）L3 工具：settings_get / settings_set。
  *
  * 走 `/system/bin/settings`（shell uid 2000）而不是 Settings.System + WRITE_SETTINGS：
  *   - 三个 namespace（system/secure/global）一次覆盖，WRITE_SETTINGS 只覆盖 system 的一部分
@@ -36,7 +36,7 @@ public final class ToolSettings {
             props.put("key", McpParamCheck.schemaString("设置项名，如 screen_brightness（必填）"));
         } catch (Exception ignored) { }
         return new McpToolDef(
-                "settings.get",
+                "settings_get",
                 "读取系统设置项",
                 "读取 Android 系统设置项的当前值（只读）。用于诊断（为什么没声音/字太小）或写入前确认原值。"
                         + "key 名不确定时可先按常见名试探，返回 null 表示该 key 不存在。"
@@ -56,7 +56,7 @@ public final class ToolSettings {
             props.put("value", McpParamCheck.schemaString("新值（字符串，数字也写成字符串，如 \"128\"）"));
         } catch (Exception ignored) { }
         return new McpToolDef(
-                "settings.set",
+                "settings_set",
                 "修改系统设置项",
                 "修改系统设置项，**仅限可写白名单**：" + McpShellLogic.writableList() + "。"
                         + "写入后读回校验，值未变即报失败；返回 previous（旧值）与 current（读回值），"
@@ -70,7 +70,7 @@ public final class ToolSettings {
                 new ToolApps.ShizukuGate(ctx));
     }
 
-    /** settings.get。 */
+    /** settings_get。 */
     static final class Getter implements McpToolDef.Executor {
         private final Context ctx;
         private final McpTrace trace;
@@ -103,12 +103,12 @@ public final class ToolSettings {
                 if (isNull) o.put("hint", "该 key 在当前系统上不存在（不同 ROM/版本 key 集不同）");
                 if (r.code != 0) o.put("note", clip(r.err));
             } catch (Exception ignored) { }
-            if (trace != null) trace.proto("settings.get " + ns + "/" + key);
+            if (trace != null) trace.proto("settings_get " + ns + "/" + key);
             return McpResult.json(o);
         }
     }
 
-    /** settings.set：get → put → get 读回。 */
+    /** settings_set：get → put → get 读回。 */
     static final class Setter implements McpToolDef.Executor {
         private final Context ctx;
         private final McpTrace trace;
@@ -163,7 +163,7 @@ public final class ToolSettings {
                                 + (put.err.length() > 0 ? "（" + clip(put.err) + "）" : "")
                                 + "。该 ROM 可能不允许用 shell 改这个 key。");
             }
-            if (trace != null) trace.proto("settings.set " + ns + "/" + key + " " + prev + "→" + now);
+            if (trace != null) trace.proto("settings_set " + ns + "/" + key + " " + prev + "→" + now);
             return McpResult.json(o);
         }
     }

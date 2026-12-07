@@ -14,13 +14,14 @@ import java.util.List;
 /**
  * outbox 事件表（vc185）：SQLite，落 files 目录，:mcp 进程独占写。
  *
- * 为什么用表而不是内存队列：断网/Doze/进程被杀之后必须能补投，且 events.poll 是
+ * 为什么用表而不是内存队列：断网/Doze/进程被杀之后必须能补投，且 events_poll 是
  * 「推是触发、拉是事实源」里的事实源——内存队列一死事实就没了。
  */
 public final class OutboxStore {
 
     private static final String DB = "mcp_outbox.db";
-    private static final int VERSION = 1;
+    // vc207: 1 → 2，新增 notif 表（通知归档）。升级只加表，不 drop（丢了就等于丢事件）。
+    private static final int VERSION = 2;
 
     public static final String ST_PENDING = "pending";
     public static final String ST_INFLIGHT = "inflight";
@@ -54,11 +55,36 @@ public final class OutboxStore {
             d.execSQL("CREATE INDEX idx_state ON event(state, next_retry)");
             d.execSQL("CREATE UNIQUE INDEX idx_seq ON event(seq)");
             d.execSQL("CREATE INDEX idx_dedupe ON event(dedupe_key, ts)");
+            createNotif(d);
         }
 
         @Override
         public void onUpgrade(SQLiteDatabase d, int oldV, int newV) {
             // v1 首版：以后加列写 ALTER TABLE，不 drop（丢了就等于丢事件）
+            if (oldV < 2) createNotif(d);
+        }
+
+        /**
+         * vc207 通知归档表（DESIGN-vc207 §3）。
+         * dedupe_key = pkg|key|sha1(text)：按 ts 分桶会丢消息（微信可能复用同 key 原地更新）。
+         */
+        private void createNotif(SQLiteDatabase d) {
+            d.execSQL("CREATE TABLE IF NOT EXISTS notif(" +
+                    "seq INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "ts INTEGER NOT NULL," +
+                    "pkg TEXT NOT NULL," +
+                    "app_name TEXT," +
+                    "title TEXT, text TEXT, big_text TEXT," +
+                    "category TEXT," +
+                    "importance INTEGER," +
+                    "ongoing INTEGER DEFAULT 0," +
+                    "sensitive INTEGER DEFAULT 0," +
+                    "dedupe_key TEXT NOT NULL," +
+                    "consumed_at INTEGER," +
+                    "push_id TEXT)");
+            d.execSQL("CREATE INDEX IF NOT EXISTS idx_notif_ts ON notif(ts)");
+            d.execSQL("CREATE INDEX IF NOT EXISTS idx_notif_pkg_ts ON notif(pkg, ts)");
+            d.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_dedupe ON notif(dedupe_key)");
         }
     }
 
@@ -98,7 +124,7 @@ public final class OutboxStore {
         }
     }
 
-    /** 轮询游标（events.poll）：按 seq 升序返回 since_seq 之后的所有状态事件。 */
+    /** 轮询游标（events_poll）：按 seq 升序返回 since_seq 之后的所有状态事件。 */
     public static synchronized JSONArray poll(Context ctx, long sinceSeq, int limit) {
         JSONArray arr = new JSONArray();
         if (ctx == null) return arr;
@@ -238,6 +264,244 @@ public final class OutboxStore {
         return out;
     }
 
+    // ===== vc207：通知归档（notif 表，24h 保留，DESIGN-vc207 §3）=====
+
+    /** 批量入库：唯一索引去重（INSERT OR IGNORE），返回实际新增条数。 */
+    public static synchronized int insertNotifBatch(Context ctx, List<JSONObject> rows, long now) {
+        if (ctx == null || rows == null || rows.isEmpty()) return 0;
+        SQLiteDatabase d = db(ctx);
+        int added = 0;
+        try {
+            d.beginTransaction();
+            for (int i = 0; i < rows.size(); i++) {
+                JSONObject r = rows.get(i);
+                if (r == null) continue;
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put("ts", r.optLong("ts", now));
+                cv.put("pkg", r.optString("pkg", ""));
+                cv.put("app_name", r.optString("app_name", ""));
+                cv.put("title", r.optString("title", ""));
+                cv.put("text", r.optString("text", ""));
+                cv.put("big_text", r.optString("big_text", ""));
+                cv.put("category", r.optString("category", ""));
+                cv.put("importance", r.optInt("importance", -1));
+                cv.put("ongoing", r.optBoolean("ongoing", false) ? 1 : 0);
+                cv.put("sensitive", r.optInt("sensitive", 0));
+                cv.put("dedupe_key", r.optString("dedupe_key", ""));
+                long id = d.insertWithOnConflict("notif", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                if (id > 0) added++;
+            }
+            d.setTransactionSuccessful();
+        } catch (Throwable t) {
+            added = 0;
+        } finally {
+            try { d.endTransaction(); } catch (Throwable ignored) { }
+        }
+        return added;
+    }
+
+    /** 物理删除 ts &lt; beforeTs 的条目（24h 保留是硬约束，未消费的也删）。返回删除条数。 */
+    public static synchronized int pruneNotif(Context ctx, long beforeTs) {
+        if (ctx == null) return 0;
+        try {
+            return db(ctx).delete("notif", "ts<?", new String[]{String.valueOf(beforeTs)});
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** 按窗口查询（供 notifications_archive_query / export）。 */
+    public static synchronized JSONArray queryNotif(Context ctx, long fromTs, long toTs,
+                                                    String pkg, int limit, int offset) {
+        JSONArray arr = new JSONArray();
+        if (ctx == null) return arr;
+        StringBuilder where = new StringBuilder("1=1");
+        List<String> args = new ArrayList<String>();
+        if (fromTs > 0) { where.append(" AND ts>=?"); args.add(String.valueOf(fromTs)); }
+        if (toTs > 0) { where.append(" AND ts<=?"); args.add(String.valueOf(toTs)); }
+        if (pkg != null && pkg.length() > 0) { where.append(" AND pkg=?"); args.add(pkg); }
+        args.add(String.valueOf(limit));
+        args.add(String.valueOf(offset));
+        Cursor c = null;
+        try {
+            c = db(ctx).rawQuery("SELECT * FROM notif WHERE " + where
+                    + " ORDER BY ts DESC LIMIT ? OFFSET ?", args.toArray(new String[0]));
+            while (c.moveToNext()) arr.put(notifRow(c));
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+        return arr;
+    }
+
+    // ===== vc208：管道层的取数/消费（DESIGN §4 §5）=====
+
+    /** 未消费条数（24h 窗口内；管道触发判据的唯一数据源）。 */
+    public static synchronized int countNotifUnconsumed(Context ctx, long sinceTs) {
+        return countNotif(ctx, "consumed_at IS NULL AND ts>=?",
+                new String[]{String.valueOf(sinceTs)});
+    }
+
+    /** 未消费明细（按时间升序；推送取数 = 全部未消费，不截到阈值）。 */
+    public static synchronized JSONArray unconsumedNotif(Context ctx, long sinceTs, int limit) {
+        JSONArray arr = new JSONArray();
+        if (ctx == null) return arr;
+        Cursor c = null;
+        try {
+            c = db(ctx).rawQuery("SELECT * FROM notif WHERE consumed_at IS NULL AND ts>=?"
+                    + " ORDER BY ts ASC LIMIT ?",
+                    new String[]{String.valueOf(sinceTs), String.valueOf(limit)});
+            while (c.moveToNext()) arr.put(notifRow(c));
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+        return arr;
+    }
+
+    /**
+     * 打消费标（全部投递成功后才调）。返回实际更新条数。
+     * WHERE 带 consumed_at IS NULL：重试幂等，不会把上一批的标签覆盖掉。
+     */
+    public static synchronized int markNotifConsumed(Context ctx, JSONArray rows,
+                                                     String pushId, long now) {
+        if (ctx == null || rows == null || rows.length() == 0) return 0;
+        SQLiteDatabase d = db(ctx);
+        int n = 0;
+        try {
+            d.beginTransaction();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject r = rows.optJSONObject(i);
+                if (r == null) continue;
+                long seq = r.optLong("seq", 0L);
+                if (seq <= 0) continue;
+                d.execSQL("UPDATE notif SET consumed_at=?, push_id=? WHERE seq=? AND consumed_at IS NULL",
+                        new Object[]{now, pushId == null ? "" : pushId, seq});
+                n++;
+            }
+            d.setTransactionSuccessful();
+        } catch (Throwable t) {
+            n = 0;
+        } finally {
+            try { d.endTransaction(); } catch (Throwable ignored) { }
+        }
+        return n;
+    }
+
+    /** 窗口内条数（offset 越界校验用）。 */
+    public static synchronized int countNotifRange(Context ctx, long fromTs, long toTs, String pkg) {
+        StringBuilder where = new StringBuilder("1=1");
+        List<String> args = new ArrayList<String>();
+        if (fromTs > 0) { where.append(" AND ts>=?"); args.add(String.valueOf(fromTs)); }
+        if (toTs > 0) { where.append(" AND ts<=?"); args.add(String.valueOf(toTs)); }
+        if (pkg != null && pkg.length() > 0) { where.append(" AND pkg=?"); args.add(pkg); }
+        return countNotif(ctx, where.toString(), args.toArray(new String[0]));
+    }
+
+    public static synchronized int countNotif(Context ctx, String where, String[] args) {
+        if (ctx == null) return 0;
+        Cursor c = null;
+        try {
+            c = db(ctx).rawQuery("SELECT COUNT(*) FROM notif WHERE " + where, args);
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        } catch (Throwable t) {
+            return 0;
+        } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** 归档汇总：总量/最早/最新/未消费/敏感 + top10 应用 + 近 24h 按小时计数。 */
+    public static synchronized JSONObject notifStats(Context ctx, long now) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("total", countNotif(ctx, "1=1", new String[0]));
+            o.put("unconsumed", countNotif(ctx, "consumed_at IS NULL", new String[0]));
+            o.put("sensitive", countNotif(ctx, "sensitive=1", new String[0]));
+            long[] span = notifSpan(ctx);
+            o.put("oldest_ts", span[0]);
+            o.put("newest_ts", span[1]);
+            o.put("top_apps", topApps(ctx, 10));
+            o.put("by_hour", byHour(ctx, now));
+        } catch (Throwable ignored) { }
+        return o;
+    }
+
+    private static long[] notifSpan(Context ctx) {
+        long[] out = new long[]{0L, 0L};
+        Cursor c = null;
+        try {
+            c = db(ctx).rawQuery("SELECT MIN(ts), MAX(ts) FROM notif", new String[0]);
+            if (c.moveToFirst()) {
+                out[0] = c.getLong(0);
+                out[1] = c.getLong(1);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+        return out;
+    }
+
+    private static JSONArray topApps(Context ctx, int k) {
+        JSONArray arr = new JSONArray();
+        Cursor c = null;
+        try {
+            c = db(ctx).rawQuery("SELECT app_name, pkg, COUNT(*) AS n FROM notif"
+                    + " GROUP BY pkg ORDER BY n DESC LIMIT ?", new String[]{String.valueOf(k)});
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject();
+                o.put("app_name", c.getString(0) == null ? "" : c.getString(0));
+                o.put("pkg", c.getString(1) == null ? "" : c.getString(1));
+                o.put("count", c.getInt(2));
+                arr.put(o);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+        return arr;
+    }
+
+    /** 近 24 小时按小时计数，index 0 = 24h 前那一小时，index 23 = 当前小时。 */
+    private static JSONArray byHour(Context ctx, long now) {
+        int[] buckets = new int[24];
+        long base = now - 24L * 3600000L;
+        Cursor c = null;
+        try {
+            c = db(ctx).rawQuery("SELECT (ts-?)/3600000, COUNT(*) FROM notif WHERE ts>=? GROUP BY 1",
+                    new String[]{String.valueOf(base), String.valueOf(base)});
+            while (c.moveToNext()) {
+                int idx = c.getInt(0);
+                if (idx >= 0 && idx < 24) buckets[idx] = c.getInt(1);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+        JSONArray arr = new JSONArray();
+        for (int i = 0; i < 24; i++) arr.put(buckets[i]);
+        return arr;
+    }
+
+    private static JSONObject notifRow(Cursor c) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("seq", c.getLong(c.getColumnIndexOrThrow("seq")));
+            o.put("ts", c.getLong(c.getColumnIndexOrThrow("ts")));
+            o.put("pkg", str(c, "pkg"));
+            o.put("app_name", str(c, "app_name"));
+            o.put("title", str(c, "title"));
+            o.put("text", str(c, "text"));
+            o.put("big_text", str(c, "big_text"));
+            o.put("category", str(c, "category"));
+            o.put("importance", c.getInt(c.getColumnIndexOrThrow("importance")));
+            o.put("sensitive", c.getInt(c.getColumnIndexOrThrow("sensitive")) == 1);
+            o.put("consumed_at", c.getLong(c.getColumnIndexOrThrow("consumed_at")));
+        } catch (Throwable ignored) { }
+        return o;
+    }
+
     public static synchronized int countPending(Context ctx) {
         return count(ctx, "state=?", new String[]{ST_PENDING});
     }
@@ -260,6 +524,20 @@ public final class OutboxStore {
         long cut = now - McpOutboxLogic.KEEP_DELIVERED_DAYS * 86400000L;
         exec(ctx, "DELETE FROM event WHERE state=? AND delivered_ts>0 AND delivered_ts<?",
                 new Object[]{ST_DELIVERED, cut});
+    }
+
+    /**
+     * vc220：清空待投递（pending + failed）。delivered 保留（有 7 天归档语义）。
+     * 返回删除条数；跨进程安全由 SQLite 自身锁保证（:mcp 写入 / 主进程清理）。
+     */
+    public static synchronized int clearPending(Context ctx) {
+        if (ctx == null) return 0;
+        try {
+            return db(ctx).delete("event", "state IN (?,?)",
+                    new String[]{ST_PENDING, ST_FAILED});
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /** UI/工具用的汇总。 */

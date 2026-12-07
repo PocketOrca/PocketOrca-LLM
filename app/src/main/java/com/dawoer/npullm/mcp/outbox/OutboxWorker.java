@@ -19,7 +19,7 @@ import java.util.List;
  * 投递 worker（vc185）：跑在 :mcp 进程的 FGS 里，把 outbox 表里的 pending 推给 agent。
  *
  * 通路 = POST {endpoint}/v1/runs（Hermes api_server），body {input, idempotency_key}，
- * agent 收下后反调 :8086 的 MCP 工具做后续动作（tts.speak / messages.send …）。
+ * agent 收下后反调 :8086 的 MCP 工具做后续动作（tts_speak / messages_send …）。
  * 零新协议：不碰 MCP 的 subscriptions/listen（那要求响应是流 + 客户端长连，我们两条都不做）。
  *
  * 四道闸就在这里落地：聚合窗口 / 每小时唤醒预算 / 勿扰时段 / dedupe（dedupe 在入队侧）。
@@ -110,6 +110,13 @@ public final class OutboxWorker {
     /** 一次投递尝试。返回本次投递成功的批次数（0/1）。 */
     private static int tick() {
         if (appCtx == null) { lastSkip = "no_ctx"; return 0; }
+        // vc208：通知汇总管道与事件投递共用这一个 Loop（不新增 Service/AlarmManager）。
+        // 必须先于 deliverable 判断——本地管道不需要 outbox 端点。
+        try {
+            com.dawoer.npullm.mcp.notif.NotifRunner.tick(appCtx);
+        } catch (Throwable t) {
+            Log.w(TAG, "notif tick: " + t);
+        }
         if (!OutboxConfig.deliverable(appCtx)) { lastSkip = "not_deliverable"; return 0; }
         long now = System.currentTimeMillis();
         List<JSONObject> due = OutboxStore.due(appCtx, now, 30);
@@ -134,7 +141,7 @@ public final class OutboxWorker {
         if (quiet && prio != McpOutboxLogic.P0) { lastSkip = "quiet"; return 0; }   // 静音时段只入队
         if (!McpOutboxLogic.allowWake(OutboxStore.wakeStamps(appCtx, now), now, maxWake)) {
             lastSkip = "budget";
-            return 0;                                        // 每小时预算用尽：留下，靠 events.poll 补
+            return 0;                                        // 每小时预算用尽：留下，靠 events_poll 补
         }
 
         JSONArray arr = new JSONArray();
@@ -341,6 +348,8 @@ public final class OutboxWorker {
                 String k = it.next();
                 o.put("ev_" + k, st.opt(k));
             }
+            // vc208：通知汇总管道状态（UI 状态行用；纯读配置 + 两条 COUNT）
+            o.put("notif_pipe", com.dawoer.npullm.mcp.notif.NotifRunner.status(ctx));
         } catch (Throwable ignored) { }
         return o;
     }

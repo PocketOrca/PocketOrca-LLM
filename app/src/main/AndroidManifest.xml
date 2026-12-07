@@ -170,6 +170,14 @@
             </intent-filter>
         </service>
 
+        <!-- vc218: 通知汇总的定时闹钟入口。:mcp 进程（与 NLS/汇总同进程，进程若被回收，
+             闹钟广播会把它拉起来）。exported=false：只接本应用自己的 PendingIntent。
+             对应 NotifRunner.scheduleNext（setExactAndAllowWhileIdle）+ NotifAlarmReceiver。 -->
+        <receiver
+            android:name="com.dawoer.npullm.mcp.notif.NotifAlarmReceiver"
+            android:exported="false"
+            android:process=":mcp"/>
+
         <!-- vc183: shell 执行代理（**主进程**）。
              :mcp 进程拿不到 Shizuku binder（provider 硬要求 multiprocess=false，只有主进程收到），
              而 apps.launch / foreground.now / settings.* 都需要 shell uid 2000。
