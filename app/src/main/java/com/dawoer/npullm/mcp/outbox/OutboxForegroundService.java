@@ -1,5 +1,7 @@
 package com.dawoer.npullm.mcp.outbox;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -85,8 +87,8 @@ public final class OutboxForegroundService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "主动推送", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("把白名单应用的通知/短信等事件推给已配对的 agent");
+                CHANNEL_ID, UiLanguage.text("主动推送", "Envío de notificaciones"), NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription(UiLanguage.text("把白名单应用的通知/短信等事件推给已配对的 agent", "Envía al agente vinculado los eventos permitidos de notificaciones y SMS"));
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
 
@@ -104,8 +106,8 @@ public final class OutboxForegroundService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        b.setContentTitle("主动推送运行中")
-                .setContentText(host.length() > 0 ? ("推送到 " + host) : "未配置推送端点（只在本地排队）")
+        b.setContentTitle(UiLanguage.text("主动推送运行中", "Envío de notificaciones activo"))
+                .setContentText(host.length() > 0 ? (UiLanguage.text("推送到 ", "Enviando a ") + host) : UiLanguage.text("未配置推送端点（只在本地排队）", "Destino sin configurar. Los eventos se guardan en el teléfono."))
                 .setSmallIcon(android.R.drawable.stat_sys_upload_done)
                 .setOngoing(true)
                 .setContentIntent(pi);

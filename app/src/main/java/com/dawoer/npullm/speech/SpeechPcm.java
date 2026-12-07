@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.Context;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
@@ -29,8 +31,8 @@ public final class SpeechPcm {
 
     /** 任意容器 → 16k mono float PCM。失败抛异常（带原因）。 */
     public static float[] decode(Context c, File f) throws Exception {
-        if (f == null || !f.isFile()) throw new Exception("音频文件不存在");
-        if (f.length() > 64L * 1024 * 1024) throw new Exception("音频过大（上限 64MB）");
+        if (f == null || !f.isFile()) throw new Exception(UiLanguage.text("音频文件不存在", "El archivo de audio no existe"));
+        if (f.length() > 64L * 1024 * 1024) throw new Exception(UiLanguage.text("音频过大（上限 64MB）", "El audio supera el límite de 64 MB"));
         // 先试 wav（RIFF 头）：16k mono 直接复用，其它采样率/双声道就地转换
         float[] wav = readWav(f);
         if (wav != null) return wav;
@@ -81,7 +83,7 @@ public final class SpeechPcm {
                 }
             }
             if (data == null) return null;
-            if (bits != 16) throw new Exception("wav 位深 " + bits + " bit 不支持（导出 16bit PCM）");
+            if (bits != 16) throw new Exception(UiLanguage.text("wav 位深 ", "Profundidad WAV de ") + bits + UiLanguage.text(" bit 不支持（导出 16bit PCM）", " bits incompatible. Exporta como PCM de 16 bits."));
             return toMonoFloat(data, channels, rate);
         } finally {
             SpeechConfig.closeQuietly(in);
@@ -105,7 +107,7 @@ public final class SpeechPcm {
                     break;
                 }
             }
-            if (track < 0) throw new Exception("文件里没有音频轨（支持 wav/mp3/m4a/webm/ogg）");
+            if (track < 0) throw new Exception(UiLanguage.text("文件里没有音频轨（支持 wav/mp3/m4a/webm/ogg）", "El archivo carece de pista de audio (formatos: WAV, MP3, M4A, WebM y Ogg)"));
             ex.selectTrack(track);
             String mime = fmt.getString(MediaFormat.KEY_MIME);
             int rate = fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)
@@ -161,7 +163,7 @@ public final class SpeechPcm {
             }
             int total = 0;
             for (byte[] b : out) total += b.length;
-            if (total == 0) throw new Exception("解码后没有音频数据");
+            if (total == 0) throw new Exception(UiLanguage.text("解码后没有音频数据", "La decodificación no produjo audio"));
             byte[] pcm = new byte[total];
             int off = 0;
             for (byte[] b : out) {

@@ -121,7 +121,7 @@ final class BmoeServiceManager {
             }
             if (restored > 0) skelDir = skDir.getPath() + ";";
         } catch (Throwable t) {
-            host.bmoeLog("[bmoe-skels] 还原失败（NPU prefill 将退 CPU）: " + t);
+            host.bmoeLog(UiLanguage.text("[bmoe-skels] 还原失败（NPU prefill 将退 CPU）: ", "[BigMoE] Error al restaurar bibliotecas. La CPU procesará el contexto: ") + t);
         }
 
         final ProcessBuilder pb = new ProcessBuilder(bridgeExe);
@@ -146,7 +146,7 @@ final class BmoeServiceManager {
             for (String line : sl) host.bmoeLog(line);
             if (n == 0) host.bmoeLog("[syslib-stub] bmoe 路径维持捆绑全符号 libc++（闭包符号优先）");
         } catch (Throwable t) {
-            host.bmoeLog("[syslib-stub] bmoe 路径系统库 symlink 失败（维持现状解析，旧系统零回归）: " + t);
+            host.bmoeLog(UiLanguage.text("[syslib-stub] bmoe 路径系统库 symlink 失败（维持现状解析，旧系统零回归）: ", "[BigMoE] Error al enlazar la biblioteca del sistema. Se conserva la configuración: ") + t);
             sysStubPath = null;
         }
         pb.environment().put("LD_LIBRARY_PATH",
@@ -179,7 +179,7 @@ final class BmoeServiceManager {
             proc = pb.start();
         } catch (Exception e) {
             running = false;
-            host.bmoeFailed("bridge 启动失败: " + e.getMessage());
+            host.bmoeFailed(UiLanguage.text("bridge 启动失败: ", "Error al iniciar el puente: ") + e.getMessage());
             return;
         }
         host.bmoeLog("[cmd] " + bridgeExe + "  (env: port=" + cfg.port + " ctx=" + cfg.ctx
@@ -187,7 +187,7 @@ final class BmoeServiceManager {
                 + " host=" + (cfg.publicOn ? "0.0.0.0" : "127.0.0.1")
                 + " auth=" + (cfg.apiKey != null && !cfg.apiKey.isEmpty() ? "on" : "off")
                 + " walls=" + ENV_STALL_WALL + "/" + ENV_TOTAL_WALL + ")");
-        host.bmoeLog("[bmoe] 引擎加载中（15G 级模型冷载可达数分钟）· 日志 " + logFile);
+        host.bmoeLog(UiLanguage.text("[bmoe] 引擎加载中（15G 级模型冷载可达数分钟）· 日志 ", "[BigMoE] Cargando motor. Un modelo de 15 GB puede tardar varios minutos. Registro: ") + logFile);
 
         final Process p = proc;
         healthThread = new Thread(() -> {
@@ -197,7 +197,7 @@ final class BmoeServiceManager {
             String lastErr = "";
             while (running && System.currentTimeMillis() < deadline) {
                 if (!p.isAlive()) {
-                    host.bmoeFailed("bridge 进程退出 exitCode=" + safeExit(p));
+                    host.bmoeFailed(UiLanguage.text("bridge 进程退出 exitCode=", "El puente terminó con código ") + safeExit(p));
                     return;
                 }
                 try {
@@ -226,7 +226,7 @@ final class BmoeServiceManager {
             }
             if (!running) return;
             if (!ok) {
-                host.bmoeFailed("引擎加载超时（>" + (READY_TIMEOUT_MS / 60000) + " 分钟）" + (lastErr.isEmpty() ? "" : " · " + lastErr));
+                host.bmoeFailed(UiLanguage.text("引擎加载超时（>", "Tiempo de carga excedido (más de ") + (READY_TIMEOUT_MS / 60000) + UiLanguage.text(" 分钟）", " minutos)") + (lastErr.isEmpty() ? "" : " · " + lastErr));
                 return;
             }
             host.bmoeReady("http://127.0.0.1:" + cfg.port);
@@ -234,7 +234,7 @@ final class BmoeServiceManager {
             while (running) {
                 try { Thread.sleep(3000); } catch (InterruptedException ie) { return; }
                 if (!p.isAlive()) {
-                    host.bmoeFailed("bridge 进程退出 exitCode=" + safeExit(p));
+                    host.bmoeFailed(UiLanguage.text("bridge 进程退出 exitCode=", "El puente terminó con código ") + safeExit(p));
                     return;
                 }
             }

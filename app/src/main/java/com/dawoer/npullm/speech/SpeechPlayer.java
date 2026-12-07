@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
@@ -31,14 +33,14 @@ public final class SpeechPlayer {
 
     /** 只允许播应用自己目录下的文件（cacheDir / filesDir），防任意路径。 */
     public static String play(Context c, String path) {
-        if (c == null) return "未初始化";
+        if (c == null) return UiLanguage.text("未初始化", "Sin inicializar");
         ownerCtx = c.getApplicationContext();
         File f = new File(String.valueOf(path));
-        if (!f.isFile()) return "文件不存在";
+        if (!f.isFile()) return UiLanguage.text("文件不存在", "El archivo no existe");
         String abs = f.getAbsolutePath();
         String cache = c.getCacheDir().getAbsolutePath();
         String files = c.getFilesDir().getAbsolutePath();
-        if (!abs.startsWith(cache) && !abs.startsWith(files)) return "路径不在应用目录内";
+        if (!abs.startsWith(cache) && !abs.startsWith(files)) return UiLanguage.text("路径不在应用目录内", "La ruta está fuera de la carpeta de la aplicación");
         synchronized (SpeechPlayer.class) {
             releaseSync();
             try {

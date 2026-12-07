@@ -281,7 +281,7 @@ public class MainActivity extends Activity {
             LlamaServerManager m = LlamaServerManager.peek();
             if (m.isRunning()) {
                 if (LlamaServerManager.isServiceRunning()) ServerService.start(this);
-                evalJs("window.onServerState && window.onServerState(" + jq("running") + "," + jq("运行中") + ")");
+                evalJs("window.onServerState && window.onServerState(" + jq("running") + "," + jq(UiLanguage.text("运行中", "En ejecución")) + ")");
             } else if (m.isIdleOrError()) {
                 // v1.1.1: orphan adoption — a previous exec child may still be
                 // serving after Android killed our old App process.
@@ -289,7 +289,7 @@ public class MainActivity extends Activity {
                     boolean adopted = m.adoptOrphanIfAny(m.currentPort());
                     if (adopted) {
                         ServerService.start(this);
-                        evalJs("window.onServerState && window.onServerState(" + jq("running") + "," + jq("运行中(已接管)") + ")");
+                        evalJs("window.onServerState && window.onServerState(" + jq("running") + "," + jq(UiLanguage.text("运行中(已接管)", "En ejecución (control recuperado)")) + ")");
                     }
                 }, "orphan-adopt").start();
             }
@@ -356,50 +356,74 @@ public class MainActivity extends Activity {
     /* ---------- model directory browser (llama-npu.apk verified core) ---------- */
 
     void openBrowser() {
-        String start = prefs.getString("dir", "/storage/emulated/0/Download");
-        File d = new File(start);
-        if (!d.isDirectory()) d = Environment.getExternalStorageDirectory();
-        showDir(d);
+        openModelDirectory(false);
     }
 
-    private void showDir(final File dir) {
-        File[] fs = dir.listFiles();
-        if (fs == null) {
-            evalJs("window.onModelPicked && window.onModelPicked(" + jq("{\"error\":\"无法访问: " + dir.getPath() + "\"}") + ")");
-            return;
-        }
+    private void openModelDirectory(boolean importing) {
+        File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        File saved = new File(prefs.getString("dir", downloads.getAbsolutePath()));
+        web.evaluateJavascript("typeof LANG === 'string' ? LANG : ''", result -> {
+            String lang = result == null ? "" : result.replace("\"", "");
+            showModelDirectory(saved.isDirectory() ? saved : Environment.getExternalStorageDirectory(),
+                    importing, lang);
+        });
+    }
+
+    private void showModelDirectory(File dir, boolean importing, String lang) {
+        File root = Environment.getExternalStorageDirectory();
+        File[] entries = dir.listFiles();
+        boolean es = "es".equals(lang);
+        boolean en = "en".equals(lang);
+        boolean tw = "zh-TW".equals(lang);
+        String up = es ? "Carpeta superior" : en ? "Parent folder" : tw ? "上一層" : "上一级";
+        String home = es ? "Almacenamiento interno" : en ? "Internal storage" : tw ? "內部儲存空間" : "内部存储";
         ArrayList<File> files = new ArrayList<>();
         ArrayList<String> items = new ArrayList<>();
         File parent = dir.getParentFile();
-        if (parent != null && parent.canRead()) {
-            items.add("↑ ..");
+        if (!dir.equals(root) && parent != null) {
+            items.add("↑ " + up);
             files.add(parent);
         }
-        ArrayList<File> dirs = new ArrayList<>(), ggufs = new ArrayList<>();
-        for (File f : fs) {
-            if (f.isDirectory()) dirs.add(f);
-            else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")) ggufs.add(f);
+        ArrayList<File> dirs = new ArrayList<>(), models = new ArrayList<>();
+        if (entries != null) {
+            prefs.edit().putString("dir", dir.getAbsolutePath()).apply();
+            for (File entry : entries) {
+                if (entry.isDirectory()) dirs.add(entry);
+                else if (entry.isFile() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".gguf"))
+                    models.add(entry);
+            }
         }
-        Collections.sort(dirs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        Collections.sort(ggufs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        for (File f : dirs)  { items.add("▶ " + f.getName() + "/"); files.add(f); }
-        for (File f : ggufs) { items.add("🧠 " + f.getName()); files.add(f); }
-        if (items.isEmpty()) items.add("(空目录)");
+        Collections.sort(dirs, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        Collections.sort(models, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File folder : dirs) { items.add("▸ " + folder.getName() + "/"); files.add(folder); }
+        for (File model : models) { items.add(model.getName()); files.add(model); }
 
-        new AlertDialog.Builder(this)
-            .setTitle(dir.getPath())
-            .setItems(items.toArray(new String[0]), (dlg, w) -> {
-                File f = files.get(w);
-                if (f.isDirectory()) {
-                    prefs.edit().putString("dir", f.getPath()).apply();
-                    showDir(f);
-                } else {
-                    prefs.edit().putString("model", f.getPath()).apply();
-                    evalJs("window.onModelPicked && window.onModelPicked(" + fileJson(f) + ")");
-                }
-            })
-            .setNegativeButton("关闭", null)
-            .show();
+        android.widget.TextView path = new android.widget.TextView(this);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        String status = "";
+        if (entries == null) status = es ? "Sin acceso de lectura" : en ? "Cannot read folder" : tw ? "無法讀取目錄" : "无法读取目录";
+        else if (dirs.isEmpty() && models.isEmpty()) status = es ? "Sin carpetas ni modelos GGUF" : en ? "No folders or GGUF models" : tw ? "沒有資料夾或 GGUF 模型" : "没有文件夹或 GGUF 模型";
+        path.setText(dir.getAbsolutePath() + (status.isEmpty() ? "" : "\n" + status));
+        path.setPadding(pad, pad, pad, pad);
+        path.setTextIsSelectable(true);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setCustomTitle(path)
+                .setItems(items.toArray(new String[0]), (dlg, index) -> {
+                    File selected = files.get(index);
+                    if (index < files.size() - models.size()) {
+                        showModelDirectory(selected, importing, lang);
+                    } else if (importing) {
+                        String err = BmoeModelManager.get(getApplicationContext()).startImport(selected.getPath());
+                        if (err != null) evalJs("window.onBmoeDlStatus && window.onBmoeDlStatus("
+                                + jq("{\"phase\":\"error\",\"error\":" + JSONObject.quote(err) + "}") + ")");
+                    } else {
+                        prefs.edit().putString("model", selected.getPath()).apply();
+                        evalJs("window.onModelPicked && window.onModelPicked(" + fileJson(selected) + ")");
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null);
+        if (!dir.equals(root)) dialog.setNeutralButton(home, (dlg, which) -> showModelDirectory(root, importing, lang));
+        dialog.show();
     }
 
     /** Metadata for a real file path — no SAF/Cursor involved. */
@@ -422,51 +446,7 @@ public class MainActivity extends Activity {
     /** v1.4.0: bmoe import picker — same browser, imports instead of selecting.
      *  Returns to the WebView through onBmoeDlStatus progress (import phase). */
     void bmoeImportBrowser() {
-        String start = prefs.getString("dir", "/storage/emulated/0/Download");
-        File d = new File(start);
-        if (!d.isDirectory()) d = Environment.getExternalStorageDirectory();
-        showImportDir(d);
-    }
-
-    private void showImportDir(final File dir) {
-        File[] fs = dir.listFiles();
-        if (fs == null) {
-            evalJs("window.onBmoeDlStatus && window.onBmoeDlStatus(" + jq("{\"phase\":\"error\",\"error\":\"无法访问: " + dir.getPath() + "\"}") + ")");
-            return;
-        }
-        ArrayList<File> files = new ArrayList<>();
-        ArrayList<String> items = new ArrayList<>();
-        File parent = dir.getParentFile();
-        if (parent != null && parent.canRead()) {
-            items.add("↑ ..");
-            files.add(parent);
-        }
-        ArrayList<File> dirs = new ArrayList<>(), ggufs = new ArrayList<>();
-        for (File f : fs) {
-            if (f.isDirectory()) dirs.add(f);
-            else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")) ggufs.add(f);
-        }
-        Collections.sort(dirs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        Collections.sort(ggufs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        for (File f : dirs)  { items.add("▶ " + f.getName() + "/"); files.add(f); }
-        for (File f : ggufs) { items.add("🧠 " + f.getName()); files.add(f); }
-        if (items.isEmpty()) items.add("(空目录)");
-        new AlertDialog.Builder(this)
-            .setTitle(dir.getPath())
-            .setItems(items.toArray(new String[0]), (dlg, w) -> {
-                File f = files.get(w);
-                if (f.isDirectory()) {
-                    prefs.edit().putString("dir", f.getPath()).apply();
-                    showImportDir(f);
-                } else {
-                    String err = BmoeModelManager.get(getApplicationContext()).startImport(f.getPath());
-                    if (err != null) {
-                        evalJs("window.onBmoeDlStatus && window.onBmoeDlStatus(" + jq("{\"phase\":\"error\",\"error\":\"" + err.replace("\"", "'") + "\"}") + ")");
-                    }
-                }
-            })
-            .setNegativeButton("关闭", null)
-            .show();
+        openModelDirectory(true);
     }
 
     void evalJs(final String js) {
@@ -1347,10 +1327,10 @@ public class MainActivity extends Activity {
         String m = String.valueOf(t);
         if (m == null) m = "";
         if (m.contains("SocketTimeoutException") || m.contains("timeout")
-                || m.contains("TimeoutException")) return "合成超时，请稍后再试或缩短文本";
-        if (m.contains("ConnectException") || m.contains("connect")) return "语音服务未响应，请稍后再试";
-        if (m.contains("json") || m.contains("JSON")) return "语音服务返回异常，请重试";
-        return "语音服务出错，请重试";
+                || m.contains("TimeoutException")) return UiLanguage.text("合成超时，请稍后再试或缩短文本", "La síntesis tardó demasiado. Prueba con un texto más corto.");
+        if (m.contains("ConnectException") || m.contains("connect")) return UiLanguage.text("语音服务未响应，请稍后再试", "El servicio de voz no responde. Inténtalo de nuevo.");
+        if (m.contains("json") || m.contains("JSON")) return UiLanguage.text("语音服务返回异常，请重试", "Respuesta inesperada del servicio de voz. Inténtalo de nuevo.");
+        return UiLanguage.text("语音服务出错，请重试", "Error del servicio de voz. Inténtalo de nuevo.");
     }
 
     /** 识别：服务没起就先拉起，然后把 wav 以 multipart 发给 :8085。 */
@@ -1358,7 +1338,7 @@ public class MainActivity extends Activity {
         try {
             java.io.File f = new java.io.File(String.valueOf(path));
             if (!f.isFile()) {
-                return "{\"http\":0,\"body\":\"\",\"error\":\"录音文件不存在\"}";
+                return UiLanguage.text("{\"http\":0,\"body\":\"\",\"error\":\"录音文件不存在\"}", "{\"http\":0,\"body\":\"\",\"error\":\"El archivo de grabación no existe\"}");
             }
             int port = SpeechConfig.port(SpeechConfig.KIND_ASR);
             // vc170b: ensure 在服务启动之前（key 必须由主进程先落盘）。
@@ -1411,22 +1391,22 @@ public class MainActivity extends Activity {
         // HEIC (stb can't decode it) and video is a hard upstream dead end
         // (MTMD_VIDEO forced OFF under LLAMA_SUBPROCESS=OFF). Gallery works.
         // labels.add("\u62CD\u7167"); actions.add("camera");            // 拍照
-        labels.add("\u76F8\u518C\u56FE\u7247"); actions.add("gallery");      // 相册图片
+        labels.add(UiLanguage.text("\u76F8\u518C\u56FE\u7247", "Imagen de la galería")); actions.add("gallery");      // 相册图片
         if (mm) {
             // labels.add("\u9009\u62E9\u89C6\u9891"); actions.add("video"); // 选择视频
-            labels.add("\u8BED\u97F3\u4FBF\u7B7E"); actions.add("voice");    // 语音便签
+            labels.add(UiLanguage.text("\u8BED\u97F3\u4FBF\u7B7E", "Nota de voz")); actions.add("voice");    // 语音便签
         }
         if (slots) {
-            labels.add("\u4FDD\u5B58\u4F1A\u8BDD"); actions.add("saveSlot"); // 保存会话
-            labels.add("\u6062\u590D\u4F1A\u8BDD\u2026"); actions.add("slot"); // 恢复会话…
+            labels.add(UiLanguage.text("\u4FDD\u5B58\u4F1A\u8BDD", "Guardar sesión")); actions.add("saveSlot"); // 保存会话
+            labels.add(UiLanguage.text("\u6062\u590D\u4F1A\u8BDD\u2026", "Restaurar sesión…")); actions.add("slot"); // 恢复会话…
         }
-        labels.add("\u65B0\u4F1A\u8BDD"); actions.add("new");              // 新会话
+        labels.add(UiLanguage.text("\u65B0\u4F1A\u8BDD", "Nueva sesión")); actions.add("new");              // 新会话
         final String[] ls = labels.toArray(new String[0]);
         final String[] as = actions.toArray(new String[0]);
         AlertDialog.Builder b = new AlertDialog.Builder(this);
-        b.setTitle("\u9644\u4EF6");
+        b.setTitle(UiLanguage.text("\u9644\u4EF6", "Archivos adjuntos"));
         b.setItems(ls, new AttachMenuClick(this, as));
-        b.setNegativeButton("\u53D6\u6D88", null);
+        b.setNegativeButton(UiLanguage.text("\u53D6\u6D88", "Cancelar"), null);
         b.show();
     }
 
@@ -1545,10 +1525,10 @@ public class MainActivity extends Activity {
         }
         final String[] arr = names.toArray(new String[0]);
         AlertDialog.Builder b = new AlertDialog.Builder(this);
-        b.setTitle("\u68C3\u4F4D\u6587\u4EF6\u5217\u8868");
+        b.setTitle(UiLanguage.text("\u68C3\u4F4D\u6587\u4EF6\u5217\u8868", "Sesiones guardadas"));
         b.setItems(arr, new SlotPickClick(this, arr));
-        b.setPositiveButton("\u5220\u9664\u4F1A\u8BDD\u2026", new SlotDeleteOpen(this)); // vc103: 删除会话…
-        b.setNegativeButton("\u53D6\u6D88", null);
+        b.setPositiveButton(UiLanguage.text("\u5220\u9664\u4F1A\u8BDD\u2026", "Eliminar sesión…"), new SlotDeleteOpen(this)); // vc103: 删除会话…
+        b.setNegativeButton(UiLanguage.text("\u53D6\u6D88", "Cancelar"), null);
         b.show();
     }
 
@@ -1567,19 +1547,19 @@ public class MainActivity extends Activity {
         }
         final String[] arr = names.toArray(new String[0]);
         AlertDialog.Builder b = new AlertDialog.Builder(this);
-        b.setTitle("\u5220\u9664\u4F1A\u8BDD\u2026"); // 删除会话…
+        b.setTitle(UiLanguage.text("\u5220\u9664\u4F1A\u8BDD\u2026", "Eliminar sesión…")); // 删除会话…
         b.setItems(arr, new SlotDeleteClick(this, arr));
-        b.setNegativeButton("\u53D6\u6D88", null);
+        b.setNegativeButton(UiLanguage.text("\u53D6\u6D88", "Cancelar"), null);
         b.show();
     }
 
     /** vc103: two-step confirm before an unrecoverable deletion. */
     void confirmSlotDelete(String name) {
         new AlertDialog.Builder(this)
-                .setTitle("\u5220\u9664\u4F1A\u8BDD") // 删除会话
-                .setMessage("\u5220\u9664 " + name + " \uFF1F\u4E0D\u53EF\u6062\u590D") // 删除 xxx？不可恢复
-                .setPositiveButton("\u5220\u9664", new SlotDeleteConfirm(this, name))
-                .setNegativeButton("\u53D6\u6D88", null)
+                .setTitle(UiLanguage.text("\u5220\u9664\u4F1A\u8BDD", "Eliminar sesión")) // 删除会话
+                .setMessage(UiLanguage.text("\u5220\u9664 ", "¿Eliminar ") + name + UiLanguage.text(" \uFF1F\u4E0D\u53EF\u6062\u590D", "? Esta acción es irreversible.")) // 删除 xxx？不可恢复
+                .setPositiveButton(UiLanguage.text("\u5220\u9664", "Eliminar"), new SlotDeleteConfirm(this, name))
+                .setNegativeButton(UiLanguage.text("\u53D6\u6D88", "Cancelar"), null)
                 .show();
     }
 
@@ -1683,6 +1663,19 @@ public class MainActivity extends Activity {
     static final class Bridge {
         private final java.lang.ref.WeakReference<MainActivity> act;
         Bridge(MainActivity a) { act = new java.lang.ref.WeakReference<>(a); }
+
+        @JavascriptInterface
+        public void setUiLanguage(String choice) {
+            MainActivity activity = act.get();
+            if (activity == null) return;
+            String tags = "auto".equals(choice) ? "" : choice;
+            if (!(tags.isEmpty() || "es".equals(tags) || "en".equals(tags)
+                    || "zh-CN".equals(tags) || "zh-TW".equals(tags))) return;
+            android.app.LocaleManager manager = activity.getSystemService(android.app.LocaleManager.class);
+            android.os.LocaleList locales = android.os.LocaleList.forLanguageTags(tags);
+            if (manager != null && !locales.equals(manager.getApplicationLocales()))
+                manager.setApplicationLocales(locales);
+        }
 
         @JavascriptInterface
         public void pickModel() {
@@ -2059,10 +2052,10 @@ public class MainActivity extends Activity {
                 } catch (Throwable e) {
                     status = "ERR";
                     String n = e.getClass().getSimpleName();
-                    if (n.contains("UnknownHost")) n = "DNS解析失败";
-                    else if (n.contains("SSL")) n = "TLS握手失败";
-                    else if (n.contains("Timeout")) n = "连接超时";
-                    else if (n.contains("Connect")) n = "无法连接";
+                    if (n.contains("UnknownHost")) n = UiLanguage.text("DNS解析失败", "Error de resolución DNS");
+                    else if (n.contains("SSL")) n = UiLanguage.text("TLS握手失败", "Error de negociación TLS");
+                    else if (n.contains("Timeout")) n = UiLanguage.text("连接超时", "Conexión agotada");
+                    else if (n.contains("Connect")) n = UiLanguage.text("无法连接", "No se pudo conectar");
                     payload = "{\"error\":\"" + n + "\"}";
                 }
                 final long ms = System.currentTimeMillis() - t0;
@@ -2335,7 +2328,7 @@ public class MainActivity extends Activity {
                 try {
                     BmoeAdapter ad = a.server.bmoeAdapter();
                     if (ad == null) {
-                        BmoeAdapter.UiHook.done("ERR", "{\"error\":\"bmoe 未运行\"}");
+                        BmoeAdapter.UiHook.done("ERR", UiLanguage.text("{\"error\":\"bmoe 未运行\"}", "{\"error\":\"BigMoE está detenido\"}"));
                         return;
                     }
                     String prompt = BmoeAdapter.promptFromMessages(bodyJson);
@@ -2349,7 +2342,7 @@ public class MainActivity extends Activity {
                         ad.markTurnSent();
                         window_bMoeTurn = Boolean.FALSE;   // continuation turns
                     } else {
-                        BmoeAdapter.UiHook.done("ERR", "{\"error\":\"引擎忙或未就绪\"}");
+                        BmoeAdapter.UiHook.done("ERR", UiLanguage.text("{\"error\":\"引擎忙或未就绪\"}", "{\"error\":\"Motor ocupado o sin inicializar\"}"));
                     }
                 } catch (Throwable t) {
                     BmoeAdapter.UiHook.done("ERR", "{\"error\":\"" + t.getClass().getSimpleName() + "\"}");
@@ -2815,7 +2808,7 @@ public class MainActivity extends Activity {
                 com.dawoer.npullm.mcp.outbox.OutboxConfig.set(c, "enabled", "true".equals(v));
             } else if ("endpoint".equals(key)) {
                 if (v.length() > 0 && !com.dawoer.npullm.mcp.outbox.McpOutboxLogic.validEndpoint(v)) {
-                    return "{\"ok\":false,\"error\":\"端点需以 http:// 或 https:// 开头\"}";
+                    return UiLanguage.text("{\"ok\":false,\"error\":\"端点需以 http:// 或 https:// 开头\"}", "{\"ok\":false,\"error\":\"El destino debe comenzar con http:// o https://\"}");
                 }
                 com.dawoer.npullm.mcp.outbox.OutboxConfig.set(c, "endpoint", v);
             } else if ("key".equals(key)) {
@@ -2823,7 +2816,7 @@ public class MainActivity extends Activity {
             } else if ("whitelist".equals(key)) {
                 com.dawoer.npullm.mcp.outbox.OutboxConfig.set(c, "whitelist", value == null ? "" : value);
             } else {
-                return "{\"ok\":false,\"error\":\"不支持的配置键\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"不支持的配置键\"}", "{\"ok\":false,\"error\":\"Opción no admitida\"}");
             }
             try {
                 org.json.JSONObject o = com.dawoer.npullm.mcp.outbox.OutboxWorker.status(c);
@@ -2851,7 +2844,7 @@ public class MainActivity extends Activity {
             RagConfig.init(a.getApplicationContext());
             final String dir = RagConfig.dirUri();
             if (dir.length() == 0) {
-                return "{\"ok\":false,\"error\":\"先选择文档目录\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"先选择文档目录\"}", "{\"ok\":false,\"error\":\"Selecciona primero la carpeta de documentos\"}");
             }
             new Thread(new RagIndexTask(a, dir, rebuild), "rag-index").start();
             return "{\"ok\":true,\"started\":true}";
@@ -2960,7 +2953,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String speechPackPick(final String kind) {
             MainActivity a = act.get();
-            if (a == null) return "未初始化";
+            if (a == null) return UiLanguage.text("未初始化", "Sin inicializar");
             SpeechConfig.init(a.getApplicationContext());
             ModelPackInstaller.init(a.getApplicationContext());
             a.runOnUiThread(new SpeechPickPkgTask(a, SpeechConfig.kindOf(kind)));
@@ -2971,7 +2964,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String speechDirPick(final String kind) {
             MainActivity a = act.get();
-            if (a == null) return "未初始化";
+            if (a == null) return UiLanguage.text("未初始化", "Sin inicializar");
             SpeechConfig.init(a.getApplicationContext());
             ModelPackInstaller.init(a.getApplicationContext());
             a.runOnUiThread(new SpeechPickDirTask(a, SpeechConfig.kindOf(kind)));
@@ -3003,8 +2996,8 @@ public class MainActivity extends Activity {
             SpeechConfig.init(a.getApplicationContext());
             String n = String.valueOf(name);
             java.io.File d = new java.io.File(SpeechConfig.kindDir(a.getApplicationContext(), k), n);
-            if (!d.isDirectory()) return "{\"ok\":false,\"error\":\"模型不存在\"}";
-            if (!ModelManifest.ready(d, k)) return "{\"ok\":false,\"error\":\"该模型文件不齐\"}";
+            if (!d.isDirectory()) return UiLanguage.text("{\"ok\":false,\"error\":\"模型不存在\"}", "{\"ok\":false,\"error\":\"El modelo no existe\"}");
+            if (!ModelManifest.ready(d, k)) return UiLanguage.text("{\"ok\":false,\"error\":\"该模型文件不齐\"}", "{\"ok\":false,\"error\":\"Faltan archivos del modelo\"}");
             SpeechConfig.setActiveName(a.getApplicationContext(), k, n);
             httpPostQuiet(SpeechConfig.port(k), "/admin/reload", 300);
             return "{\"ok\":true,\"active\":\"" + RagService.escJs(n) + "\"}";
@@ -3019,12 +3012,12 @@ public class MainActivity extends Activity {
             SpeechConfig.init(a.getApplicationContext());
             String n = String.valueOf(name);
             if (n.equals(SpeechConfig.activeName(a.getApplicationContext(), k))) {
-                return "{\"ok\":false,\"error\":\"当前使用的模型不能删（先切到别的）\"}";
+                return UiLanguage.text("{\"ok\":false,\"error\":\"当前使用的模型不能删（先切到别的）\"}", "{\"ok\":false,\"error\":\"Cambia de modelo antes de eliminar el actual\"}");
             }
             java.io.File d = new java.io.File(SpeechConfig.kindDir(a.getApplicationContext(), k), n);
-            if (!d.isDirectory()) return "{\"ok\":false,\"error\":\"模型不存在\"}";
+            if (!d.isDirectory()) return UiLanguage.text("{\"ok\":false,\"error\":\"模型不存在\"}", "{\"ok\":false,\"error\":\"El modelo no existe\"}");
             ModelPackInstaller.deleteTree(d);
-            return d.exists() ? "{\"ok\":false,\"error\":\"删除失败\"}" : "{\"ok\":true}";
+            return d.exists() ? UiLanguage.text("{\"ok\":false,\"error\":\"删除失败\"}", "{\"ok\":false,\"error\":\"Error al eliminar\"}") : "{\"ok\":true}";
         }
 
         /** 音色数（引擎已知值；0/1 = UI 隐藏下拉 —— melo 即 1）。 */
@@ -3048,7 +3041,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String speechPlay(final String path) {
             MainActivity a = act.get();
-            if (a == null) return "未初始化";
+            if (a == null) return UiLanguage.text("未初始化", "Sin inicializar");
             String r = SpeechPlayer.play(a.getApplicationContext(), path);
             return r == null ? "" : r;
         }
@@ -3063,7 +3056,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String speechRecStart() {
             MainActivity a = act.get();
-            if (a == null) return "未初始化";
+            if (a == null) return UiLanguage.text("未初始化", "Sin inicializar");
             if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
                 a.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},
@@ -3080,7 +3073,7 @@ public class MainActivity extends Activity {
             MainActivity a = act.get();
             if (a == null) return "{\"ok\":false}";
             String f = SpeechRecorder.stop(a.getApplicationContext());
-            if (f == null) return "{\"ok\":false,\"error\":\"录音太短或失败\"}";
+            if (f == null) return UiLanguage.text("{\"ok\":false,\"error\":\"录音太短或失败\"}", "{\"ok\":false,\"error\":\"Grabación demasiado corta o fallida\"}");
             return "{\"ok\":true,\"file\":\"" + RagService.escJs(f) + "\"}";
         }
 
@@ -3556,7 +3549,7 @@ public class MainActivity extends Activity {
                 }
                 if (chs.isEmpty()) {
                     payload = "{\"ok\":false,\"reqId\":\"" + esc(reqId) + "\",\"block\":\"\","
-                            + "\"titles\":[],\"ms\":0,\"err\":\"未启用任何搜索引擎\"}";
+                            + UiLanguage.text("\"titles\":[],\"ms\":0,\"err\":\"未启用任何搜索引擎\"}", "\"titles\":[],\"ms\":0,\"err\":\"No hay motores de búsqueda activos\"}");
                 } else {
                     SearchService svc = new SearchService();
                     SearchService.SearchResponse r = svc.search(

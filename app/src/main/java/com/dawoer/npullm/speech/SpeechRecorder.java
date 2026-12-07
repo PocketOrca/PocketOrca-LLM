@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.media.AudioFormat;
@@ -33,7 +35,7 @@ public final class SpeechRecorder {
 
     /** 没权限 → 返回提示文字；有权限则开始录音返回 null。 */
     public static String start(Context c) {
-        if (c == null) return "未初始化";
+        if (c == null) return UiLanguage.text("未初始化", "Sin inicializar");
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             return "no_permission";

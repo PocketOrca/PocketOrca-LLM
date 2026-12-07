@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import org.json.JSONObject;
 
 import java.io.File;
@@ -138,7 +140,7 @@ public final class ModelManifest {
     public static String[] missing(File root, String family, ModelManifest m) {
         List<String> out = new ArrayList<String>();
         if (root == null || !root.isDirectory()) {
-            out.add("模型目录");
+            out.add(UiLanguage.text("模型目录", "Carpeta del modelo"));
             return out.toArray(new String[0]);
         }
         String onnx = onnxName(root, m);
@@ -177,6 +179,6 @@ public final class ModelManifest {
     public static String familyLabel(String family) {
         if (FAMILY_VITS.equals(family)) return "VITS";
         if (FAMILY_SENSEVOICE.equals(family)) return "SenseVoice";
-        return family == null || family.length() == 0 ? "未知" : family;
+        return family == null || family.length() == 0 ? UiLanguage.text("未知", "Desconocido") : family;
     }
 }

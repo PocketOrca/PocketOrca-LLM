@@ -100,7 +100,7 @@ final class LlamaServerManager {
             port = probePort;
             state = ST_RUNNING;
             stopping.set(false);
-            logLine("[接管] 检测到孤儿 llama-server @:" + probePort + "（App 曾被系统回收），已重新接管控制");
+            logLine(UiLanguage.text("[接管] 检测到孤儿 llama-server @:", "[Recuperación] Proceso llama-server detectado en el puerto ") + probePort + UiLanguage.text("（App 曾被系统回收），已重新接管控制", ". Android había cerrado la aplicación. Control recuperado."));
             final int s = state;
             Notifier n = notifier;
             if (n != null) n.onState(s, "");
@@ -131,7 +131,7 @@ final class LlamaServerManager {
                     String line = r.readLine();
                     if (line == null) continue;
                     if (line.contains("libllamaserver") || line.contains("llama-server")) {
-                        logLine("[接管停止] kill " + pid + " (" + line + ")");
+                        logLine(UiLanguage.text("[接管停止] kill ", "[Detención] Finalizando ") + pid + " (" + line + ")");
                         android.os.Process.killProcess(Integer.parseInt(pid));
                     }
                 } catch (Throwable ignored) {}
@@ -209,7 +209,7 @@ final class LlamaServerManager {
 
     void pushBmoeDied(int exitCode) {
         if (stopping.get()) return;
-        logLine("[bmoe] 会话结束 exitCode=" + exitCode);
+        logLine(UiLanguage.text("[bmoe] 会话结束 exitCode=", "[BigMoE] Sesión terminada con código ") + exitCode);
         bmoe = null;
         if (state == ST_STARTING || state == ST_RUNNING) {
             pushDied(exitCode);
@@ -472,7 +472,7 @@ final class LlamaServerManager {
         // the actual argv never disagree.
         lastKvSel = clampKvSel(kvSel, profileArgs(profileId));
         if (kvSel != null && !lastKvSel.equals(kvSel))
-            logLine("[kv] NPU 引擎不支持 Q4_0 KV 缓存，已改用 Q8_0");
+            logLine(UiLanguage.text("[kv] NPU 引擎不支持 Q4_0 KV 缓存，已改用 Q8_0", "[KV] La NPU requiere Q8_0 en lugar de Q4_0 para la caché KV."));
         lastPowerMode = isPowerMode(powerMode) ? powerMode : "";
         // vc104: remember the key for local Java->server calls (Bearer auth)
         // and the CLI page. Never logged, never echoed into the WebView.
@@ -491,18 +491,18 @@ final class LlamaServerManager {
             // (vc82 S25: raw tag reached libbmoecli -m → ENOENT, exitCode=1).
             final String mpath = BmoeModelManager.resolveModelPath(ctx, modelPath);
             if (mpath == null) {
-                logLine("[启动前检查] bmoe 模型无法解析或不存在: " + modelPath);
-                pushState(ST_ERROR, "模型文件不存在，请在 BigMoE 卡重新选用或导入");
+                logLine(UiLanguage.text("[启动前检查] bmoe 模型无法解析或不存在: ", "[Comprobación] Modelo BigMoE ausente o ilegible: ") + modelPath);
+                pushState(ST_ERROR, UiLanguage.text("模型文件不存在，请在 BigMoE 卡重新选用或导入", "El archivo del modelo no existe. Selecciónalo de nuevo o impórtalo en BigMoE."));
                 return;
             }
             // vc113/A3: MoE 直启走 bmoe 引擎（纯 CPU），无 HTP 量化问题
             // —— 预检只挂在下面 NPU/MTP 分支；这里保持原语义
             if (portInUse(newPort)) {
-                logLine("[启动前检查] 端口 " + newPort + " 已被占用（非本 APP 进程），请换一个端口");
-                pushState(ST_ERROR, "端口 " + newPort + " 已被占用");
+                logLine(UiLanguage.text("[启动前检查] 端口 ", "[Comprobación] El puerto ") + newPort + UiLanguage.text(" 已被占用（非本 APP 进程），请换一个端口", " está ocupado por otra aplicación. Elige otro."));
+                pushState(ST_ERROR, UiLanguage.text("端口 ", "Puerto ") + newPort + UiLanguage.text(" 已被占用", " ocupado"));
                 return;
             }
-            pushState(ST_STARTING, "正在启动…");
+            pushState(ST_STARTING, UiLanguage.text("正在启动…", "Iniciando…"));
             lastSlotSave = false; // bmoe 无 slots 端点，清上轮残留防 Chat 页 slot 误显
             BmoeServiceManager.Cfg cfg = new BmoeServiceManager.Cfg(
                     mpath, newPort, ctxSize, threads, !"off".equals(reasoning),
@@ -513,8 +513,8 @@ final class LlamaServerManager {
         }
 
         if (portInUse(newPort)) {
-            logLine("[启动前检查] 端口 " + newPort + " 已被占用（非本 APP 进程），请换一个端口");
-            pushState(ST_ERROR, "端口 " + newPort + " 已被占用");
+            logLine(UiLanguage.text("[启动前检查] 端口 ", "[Comprobación] El puerto ") + newPort + UiLanguage.text(" 已被占用（非本 APP 进程），请换一个端口", " está ocupado por otra aplicación. Elige otro."));
+            pushState(ST_ERROR, UiLanguage.text("端口 ", "Puerto ") + newPort + UiLanguage.text(" 已被占用", " ocupado"));
             return;
         }
 
@@ -531,23 +531,23 @@ final class LlamaServerManager {
                 GgufProbe.Result pr = GgufProbe.probe(new java.io.File(mpath2), quantErr);
                 if (pr.parsed) {
                     if ("mtp".equals(profileId) && !pr.hasMtp) {
-                        logLine("[预检] MTP 档但模型无 blk.*.nextn 张量（非 MTP 版本）");
-                        pushState(ST_ERROR, "此模型不是 MTP 版本——请选用文件名带 MTP 的 GGUF，或改用 NPU 档");
+                        logLine(UiLanguage.text("[预检] MTP 档但模型无 blk.*.nextn 张量（非 MTP 版本）", "[Comprobación] El modelo carece de tensores blk.*.nextn para MTP."));
+                        pushState(ST_ERROR, UiLanguage.text("此模型不是 MTP 版本——请选用文件名带 MTP 的 GGUF，或改用 NPU 档", "Selecciona un GGUF con MTP o usa el perfil NPU."));
                         return;
                     }
                     if (!GgufProbe.npuQuantSupported(pr.ftype)
                             || (pr.ftype <= 0 && quantErr.length() > 0 && !GgufProbe.npuQuantSupported(-1))) {
                         String qn = pr.ftype > 0 ? ftypeName((int) pr.ftype)
-                                : (quantErr.length() > 0 ? quantErr.toString() : "未知量化");
-                        logLine("[预检] 量化 " + qn + " 不在 NPU 白名单（"
+                                : (quantErr.length() > 0 ? quantErr.toString() : UiLanguage.text("未知量化", "Cuantización desconocida"));
+                        logLine(UiLanguage.text("[预检] 量化 ", "[Comprobación] Cuantización ") + qn + UiLanguage.text(" 不在 NPU 白名单（", " fuera de la lista de la NPU (")
                                 + GgufProbe.NPU_QUANT_NAMES + "）");
-                        pushState(ST_ERROR, "量化格式 " + qn
-                                + " 不支持 NPU——请换 Q4_0 或 Q4_K_M 量化，或改用 CPU/GPU 档");
+                        pushState(ST_ERROR, UiLanguage.text("量化格式 ", "La cuantización ") + qn
+                                + UiLanguage.text(" 不支持 NPU——请换 Q4_0 或 Q4_K_M 量化，或改用 CPU/GPU 档", " es incompatible con la NPU. Usa Q4_0, Q4_K_M o el perfil CPU/GPU."));
                         return;
                     }
-                    logLine("[预检] NPU 档量化 OK (" + (pr.ftype > 0 ? ftypeName((int) pr.ftype) : "按张量核验通过") + ")");
+                    logLine(UiLanguage.text("[预检] NPU 档量化 OK (", "[Comprobación] Cuantización compatible con NPU (") + (pr.ftype > 0 ? ftypeName((int) pr.ftype) : UiLanguage.text("按张量核验通过", "Tensores verificados")) + ")");
                 } else {
-                    logLine("[预检] GGUF 头无法解析，跳过 NPU 预检（交引擎自行处理）");
+                    logLine(UiLanguage.text("[预检] GGUF 头无法解析，跳过 NPU 预检（交引擎自行处理）", "[Comprobación] Cabecera GGUF ilegible. El motor comprobará el modelo."));
                 }
             }
         }
@@ -574,7 +574,7 @@ final class LlamaServerManager {
             cmd2[cmd.length] = "--api-key";
             cmd2[cmd.length + 1] = apiKeyArg;
             cmd = cmd2;
-            logLine("[auth] 已启用本地服务 Key（请求需携带 Authorization: Bearer）");
+            logLine(UiLanguage.text("[auth] 已启用本地服务 Key（请求需携带 Authorization: Bearer）", "[Autenticación] Clave local habilitada. Las solicitudes requieren Authorization: Bearer."));
         }
         // vc99 C1: auto-detect an mmproj next to the model (same dir, name
         // contains "mmproj", .gguf). Without it llama-server rejects all
@@ -588,11 +588,11 @@ final class LlamaServerManager {
             cmd2[cmd.length] = "--mmproj";
             cmd2[cmd.length + 1] = mmproj;
             cmd = cmd2;
-            logLine("[mmproj] 检测到多模态投影: " + mmproj);
+            logLine(UiLanguage.text("[mmproj] 检测到多模态投影: ", "[mmproj] Proyector multimodal detectado: ") + mmproj);
         }
-        pushState(ST_STARTING, "正在启动…");
+        pushState(ST_STARTING, UiLanguage.text("正在启动…", "Iniciando…"));
         logLine("[cmd] " + join(cmd));
-        logLine("[mode] " + (isJniProfile(profileId) ? "JNI in-process (OpenCL)" : "exec 子进程 (Hexagon NPU / CPU / MTP)"));
+        logLine("[mode] " + (isJniProfile(profileId) ? "JNI in-process (OpenCL)" : UiLanguage.text("exec 子进程 (Hexagon NPU / CPU / MTP)", "Subproceso (Hexagon NPU / CPU / MTP)")));
 
         if (isJniProfile(profileId)) {
             startJni(cmd);
@@ -609,7 +609,7 @@ final class LlamaServerManager {
         // adopted orphan has no Process handle — kill the port owner by name
         if (proc == null && jniServer == null) killOrphanByPort();
         stopping.set(true);
-        pushState(ST_READY, "已停止");
+        pushState(ST_READY, UiLanguage.text("已停止", "Detenido"));
         BmoeAdapter b = bmoe;
         if (b != null) { b.stop(); bmoe = null; }
         BmoeServiceManager bs = bmoeSvc;
@@ -639,7 +639,7 @@ final class LlamaServerManager {
             closeQuietly(pipe[0]);
             closeQuietly(pipe[1]);
         }
-        pushState(ST_READY, "已停止");
+        pushState(ST_READY, UiLanguage.text("已停止", "Detenido"));
     }
 
     /** Request-level sampling params (spec §4 rule 5): live-updatable while running. */
@@ -703,12 +703,12 @@ final class LlamaServerManager {
         // llama-npu.apk v1.1 ran NPU inference). Warn, never block — the
         // real verdict is ProcessBuilder's IOException.
         if (!new File(cmd[0]).canExecute()) {
-            logLine("[警告] canExecute=false（ROM 视图差异，不拦截）: " + cmd[0]);
+            logLine(UiLanguage.text("[警告] canExecute=false（ROM 视图差异，不拦截）: ", "[Aviso] canExecute=false. Se continuará con el inicio: ") + cmd[0]);
         }
         new Thread(() -> {
             Process p = launchExec(cmd, nativeDir, htpEngine, powerMode);
             if (p == null) {
-                pushState(ST_ERROR, "启动失败，见日志");
+                pushState(ST_ERROR, UiLanguage.text("启动失败，见日志", "Error al iniciar. Consulta el registro."));
                 return;
             }
             proc = p;
@@ -821,10 +821,10 @@ final class LlamaServerManager {
             }
             String s = bo.toString("UTF-8").trim();
             if (s.isEmpty()) return null;
-            logLine("[htp-env] overlay 已加载: " + s);
+            logLine(UiLanguage.text("[htp-env] overlay 已加载: ", "[HTP] Configuración adicional cargada: ") + s);
             return s;
         } catch (Throwable t) {
-            logLine("[htp-env] overlay 读取失败（忽略，按默认跑）: " + t);
+            logLine(UiLanguage.text("[htp-env] overlay 读取失败（忽略，按默认跑）: ", "[HTP] Error al leer la configuración. Se usarán los valores predeterminados: ") + t);
             return null;
         }
     }
@@ -853,7 +853,7 @@ final class LlamaServerManager {
                 java.nio.file.Files.createSymbolicLink(link.toPath(),
                         new File(nativeDir, "libOCLstub.so").toPath());
             } catch (Throwable t) {
-                logLine("[ocl-stub] 符号链接创建失败（exec 下 OpenCL 依赖将无法解析）: " + t);
+                logLine(UiLanguage.text("[ocl-stub] 符号链接创建失败（exec 下 OpenCL 依赖将无法解析）: ", "[OpenCL] Error al crear el enlace simbólico. El subproceso no podrá resolver la dependencia: ") + t);
             }
             // vc118 批1（A17 热修）：捆绑 libc++.so（旧 NDK）按 soname 遮蔽系统库，
             // A17 的 liblog 需要 __hash_memory → CANNOT LINK。stub 目录追加
@@ -875,12 +875,12 @@ final class LlamaServerManager {
                         bundleCxx, closure, sl);
                 for (String line : sl) logLine(line);
                 if (n > 0) {
-                    logLine("[syslib-stub] htp 路径 libc++.so 已指向系统库（A17 遮蔽修复）");
+                    logLine(UiLanguage.text("[syslib-stub] htp 路径 libc++.so 已指向系统库（A17 遮蔽修复）", "[HTP] libc++.so enlazada a la biblioteca del sistema para Android 17."));
                 } else {
-                    logLine("[syslib-stub] htp 路径维持捆绑全符号 libc++（闭包符号优先）");
+                    logLine(UiLanguage.text("[syslib-stub] htp 路径维持捆绑全符号 libc++（闭包符号优先）", "[HTP] Se conserva la biblioteca libc++ incluida para resolver los símbolos."));
                 }
             } catch (Throwable t) {
-                logLine("[syslib-stub] libc++.so symlink 创建失败（维持捆绑库解析，旧系统不受影响）: " + t);
+                logLine(UiLanguage.text("[syslib-stub] libc++.so symlink 创建失败（维持捆绑库解析，旧系统不受影响）: ", "[HTP] Error al crear el enlace de libc++.so. Se conserva la biblioteca incluida: ") + t);
             }
             pb.environment().put("LD_LIBRARY_PATH", stubDir.getPath() + ":" + nativeDir);
             // vc211: DSP vendor 库源选择（S23U err 114 / open session 0x72 修复）。
@@ -898,10 +898,10 @@ final class LlamaServerManager {
                 if (vqDir != null) {
                     pb.environment().put("LD_LIBRARY_PATH",
                             stubDir.getPath() + ":" + vqDir.getPath() + ":" + nativeDir);
-                    logLine("[vqti] vendor 目录已前置: " + vqDir.getPath());
+                    logLine(UiLanguage.text("[vqti] vendor 目录已前置: ", "[DSP] Directorio del proveedor con prioridad: ") + vqDir.getPath());
                 }
             } catch (Throwable t) {
-                logLine("[vqti] 自解异常: " + t);
+                logLine(UiLanguage.text("[vqti] 自解异常: ", "[DSP] Error de extracción: ") + t);
             }
             // vc69: htp children get the optional Download/npullm-htp-env.json
             // overlay (thermal/dispatch tuning without APK rebuild); non-htp
@@ -994,7 +994,7 @@ final class LlamaServerManager {
             int code = -999;
             try { code = p.waitFor(); } catch (InterruptedException ignored) {}
             if (stopping.get()) return;
-            logLine("[进程退出] exitCode=" + code);
+            logLine(UiLanguage.text("[进程退出] exitCode=", "[Proceso terminado] código=") + code);
             if (state == ST_STARTING || state == ST_RUNNING) {
                 if (healthThread != null) healthThread.interrupt();
                 pushDied(code);
@@ -1028,7 +1028,7 @@ final class LlamaServerManager {
                 pipe = ParcelFileDescriptor.createPipe();
             } catch (IOException e) {
                 logLine("[jni error] pipe: " + e);
-                pushState(ST_ERROR, "启动失败（pipe）");
+                pushState(ST_ERROR, UiLanguage.text("启动失败（pipe）", "Error al iniciar la comunicación con el proceso"));
                 return;
             }
             jniPipe = pipe;
@@ -1045,7 +1045,7 @@ final class LlamaServerManager {
                     jniServer = js;
                     int code = js.startServer(cmd, writeFd);
                     if (stopping.get()) return;
-                    logLine("[jni] llama_server 返回 code=" + code);
+                    logLine(UiLanguage.text("[jni] llama_server 返回 code=", "[JNI] llama_server devolvió el código ") + code);
                     if (state == ST_STARTING || state == ST_RUNNING) {
                         if (healthThread != null) healthThread.interrupt();
                         pushDied(code);
@@ -1058,7 +1058,7 @@ final class LlamaServerManager {
                         if (healthThread != null) healthThread.interrupt();
                         pushDied(-1000);
                     } else {
-                        pushState(ST_ERROR, "JNI 启动失败，见日志");
+                        pushState(ST_ERROR, UiLanguage.text("JNI 启动失败，见日志", "Error al iniciar JNI. Consulta el registro."));
                     }
                 }
             }, "llama-jni");
@@ -1093,14 +1093,14 @@ final class LlamaServerManager {
                 if (stopping.get()) return;
                 if (healthOk()) {
                     pushState(ST_RUNNING, "");
-                    logLine("[health] OK — 服务已就绪 http://0.0.0.0:" + port);
+                    logLine(UiLanguage.text("[health] OK — 服务已就绪 http://0.0.0.0:", "[Estado] Servicio disponible en http://0.0.0.0:") + port);
                     return;
                 }
                 try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
             }
             if (!stopping.get()) {
-                logLine("[health] 120s 内未就绪（OpenCL kernel 首次 JIT 较慢属正常），放弃探活");
-                pushState(ST_ERROR, "健康检查超时（120s）");
+                logLine(UiLanguage.text("[health] 120s 内未就绪（OpenCL kernel 首次 JIT 较慢属正常），放弃探活", "[Estado] Sin respuesta después de 120 s. La compilación inicial de OpenCL puede ser lenta."));
+                pushState(ST_ERROR, UiLanguage.text("健康检查超时（120s）", "El servicio no respondió en 120 s"));
             }
         }, "llama-health");
         healthThread.start();
@@ -1389,9 +1389,9 @@ final class LlamaServerManager {
         BmoeSvcHost(LlamaServerManager m) { this.m = m; }
         @Override public void bmoeLog(String line) { m.logLine(line); }
         @Override public void bmoeReady(String base) {
-            m.logLine("[mode] bmoe 服务 (bridge → cli --session, OpenAI /v1, auth="
+            m.logLine(UiLanguage.text("[mode] bmoe 服务 (bridge → cli --session, OpenAI /v1, auth=", "[Modo] Servicio BigMoE (bridge → cli --session, OpenAI /v1, autenticación=")
                     + (m.lastApiKey == null || m.lastApiKey.isEmpty() ? "off" : "on") + ")");
-            m.logLine("[服务] OpenAI 端点 " + base + "/v1 · /health 探活 · " + m.port);
+            m.logLine(UiLanguage.text("[服务] OpenAI 端点 ", "[Servicio] Dirección OpenAI ") + base + UiLanguage.text("/v1 · /health 探活 · ", "/v1 · comprobación /health · ") + m.port);
             m.pushState(ST_RUNNING, "");
         }
         @Override public void bmoeFailed(String why) {

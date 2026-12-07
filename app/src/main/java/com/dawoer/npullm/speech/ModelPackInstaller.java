@@ -1,5 +1,7 @@
 package com.dawoer.npullm.speech;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
@@ -63,7 +65,7 @@ public final class ModelPackInstaller {
     /** 返回 null=已启动；非 null=立即失败的文案。 */
     public static String startPackImport(Context c, Uri uri, String kind) {
         init(c);
-        if (c == null || uri == null) return "未选择文件";
+        if (c == null || uri == null) return UiLanguage.text("未选择文件", "Sin archivo seleccionado");
         final String k = SpeechConfig.kindOf(kind);
         reset(PHASE_IMPORT);
         Thread t = new Thread(new PackWorker(c.getApplicationContext(), uri, k), "speech-pack-import");
@@ -75,7 +77,7 @@ public final class ModelPackInstaller {
     /** 备入口：选已解压的模型文件夹。 */
     public static String startDirImport(Context c, Uri treeUri, String kind) {
         init(c);
-        if (c == null || treeUri == null) return "未选择目录";
+        if (c == null || treeUri == null) return UiLanguage.text("未选择目录", "Sin carpeta seleccionada");
         final String k = SpeechConfig.kindOf(kind);
         reset(PHASE_IMPORT);
         Thread t = new Thread(new DirWorker(c.getApplicationContext(), treeUri, k), "speech-dir-import");
@@ -211,7 +213,7 @@ public final class ModelPackInstaller {
                 File base = SpeechConfig.tmpDir(ctx, kind);
                 cleanTmp(base);
                 tmp = new File(base, "pkg-" + System.currentTimeMillis());
-                if (!tmp.mkdirs()) throw new Exception("无法创建临时目录");
+                if (!tmp.mkdirs()) throw new Exception(UiLanguage.text("无法创建临时目录", "No se pudo crear la carpeta temporal"));
 
                 File pkg = new File(base, "pkg.bin");
                 copyUri(ctx, uri, pkg);
@@ -226,11 +228,11 @@ public final class ModelPackInstaller {
                 } else if ("1f8b".equals(magic)) {
                     entries = unpackTarGz(pkg, tmp);
                 } else if ("425a".equals(magic)) {
-                    throw new Exception("不支持 tar.bz2，请先转成 zip 或 tar.gz");
+                    throw new Exception(UiLanguage.text("不支持 tar.bz2，请先转成 zip 或 tar.gz", "Convierte el archivo tar.bz2 a zip o tar.gz"));
                 } else {
-                    throw new Exception("不是 zip / tar.gz 压缩包（魔数 " + magic + "）");
+                    throw new Exception(UiLanguage.text("不是 zip / tar.gz 压缩包（魔数 ", "El archivo no es zip ni tar.gz (firma ") + magic + "）");
                 }
-                if (entries <= 0) throw new Exception("压缩包内没有文件");
+                if (entries <= 0) throw new Exception(UiLanguage.text("压缩包内没有文件", "El paquete está vacío"));
                 commit(tmp, kind, nameFrom(uri, tmp));
             } catch (Throwable t) {
                 phase = PHASE_ERROR;
@@ -258,7 +260,7 @@ public final class ModelPackInstaller {
                 File base = SpeechConfig.tmpDir(ctx, kind);
                 cleanTmp(base);
                 tmp = new File(base, "dir-" + System.currentTimeMillis());
-                if (!tmp.mkdirs()) throw new Exception("无法创建临时目录");
+                if (!tmp.mkdirs()) throw new Exception(UiLanguage.text("无法创建临时目录", "No se pudo crear la carpeta temporal"));
                 copyTree(ctx, tree, tmp);
                 commit(tmp, kind, nameFrom(tree, tmp));
             } catch (Throwable t) {
@@ -283,19 +285,19 @@ public final class ModelPackInstaller {
      */
     static void commit(File tmp, String kind, String hintName) throws Exception {
         File root = scanModelRoot(tmp);
-        if (root == null) throw new Exception("包内找不到 model*.onnx，不是模型包");
+        if (root == null) throw new Exception(UiLanguage.text("包内找不到 model*.onnx，不是模型包", "No se encontró model*.onnx en el paquete"));
         ModelManifest m = ModelManifest.load(root);
         String fam = m != null && m.family.length() > 0 ? m.family
                 : ModelManifest.detectFamily(root, kind);
         if (fam.length() == 0) {
-            throw new Exception("无法识别模型族（本版只支持 VITS / SenseVoice，请确认是 VITS 系或 SenseVoice 系模型）");
+            throw new Exception(UiLanguage.text("无法识别模型族（本版只支持 VITS / SenseVoice，请确认是 VITS 系或 SenseVoice 系模型）", "Familia desconocida. Selecciona un modelo VITS o SenseVoice."));
         }
         if (SpeechConfig.KIND_TTS.equals(kind) && !ModelManifest.FAMILY_VITS.equals(fam)) {
-            throw new Exception("本版 TTS 只支持 VITS 系模型（识别为 " + fam + "）");
+            throw new Exception(UiLanguage.text("本版 TTS 只支持 VITS 系模型（识别为 ", "Esta versión de TTS admite la familia VITS. Se detectó ") + fam + "）");
         }
         String[] miss = ModelManifest.missing(root, fam, m);
         if (miss.length > 0) {
-            throw new Exception("模型文件不齐，缺：" + join(miss));
+            throw new Exception(UiLanguage.text("模型文件不齐，缺：", "Faltan archivos del modelo: ") + join(miss));
         }
 
         String name = (m != null && m.name.length() > 0) ? m.name : hintName;
@@ -304,18 +306,18 @@ public final class ModelPackInstaller {
 
         Context c = app;
         File kd = SpeechConfig.kindDir(c, kind);
-        if (!kd.isDirectory() && !kd.mkdirs()) throw new Exception("无法创建模型目录");
+        if (!kd.isDirectory() && !kd.mkdirs()) throw new Exception(UiLanguage.text("无法创建模型目录", "No se pudo crear la carpeta del modelo"));
         File target = new File(kd, name);
         String oldActive = SpeechConfig.activeName(c, kind);
 
         // 同名旧模型：先删（用户重新导入=升级），失败则整体中止，不留半套
         if (target.exists()) {
             deleteTree(target);
-            if (target.exists()) throw new Exception("同名模型目录无法替换：" + name);
+            if (target.exists()) throw new Exception(UiLanguage.text("同名模型目录无法替换：", "No se pudo reemplazar la carpeta existente: ") + name);
         }
         if (!root.renameTo(target)) {
             copyTreeFiles(root, target);
-            if (!target.isDirectory()) throw new Exception("模型落盘失败：" + name);
+            if (!target.isDirectory()) throw new Exception(UiLanguage.text("模型落盘失败：", "Error al guardar el modelo: ") + name);
             deleteTree(root);
         }
         SpeechConfig.setActiveName(c, kind, name);
@@ -402,7 +404,7 @@ public final class ModelPackInstaller {
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
                 File out = safeChild(dst, e.getName());
-                if (out == null) throw new Exception("包内路径非法：" + e.getName());
+                if (out == null) throw new Exception(UiLanguage.text("包内路径非法：", "Ruta no válida dentro del paquete: ") + e.getName());
                 if (e.isDirectory()) {
                     out.mkdirs();
                 } else {
@@ -450,7 +452,7 @@ public final class ModelPackInstaller {
             while (true) {
                 if (!readFully(in, hdr, 512)) break;
                 if (isZeroBlock(hdr)) break;
-                if (!checkSum(hdr)) throw new Exception("tar 头校验失败（压缩包损坏）");
+                if (!checkSum(hdr)) throw new Exception(UiLanguage.text("tar 头校验失败（压缩包损坏）", "Cabecera tar incorrecta. El paquete está dañado."));
                 long size = octal(hdr, 124, 12);
                 int type = hdr[156] & 0xff;
                 if (type == 'x' || type == 'X' || type == 'g') {
@@ -478,7 +480,7 @@ public final class ModelPackInstaller {
                     longName = null;
                 }
                 File out = safeChild(dst, name);
-                if (out == null) throw new Exception("包内路径非法：" + name);
+                if (out == null) throw new Exception(UiLanguage.text("包内路径非法：", "Ruta no válida dentro del paquete: ") + name);
                 if (type == '5') {
                     out.mkdirs();
                     skipFully(in, size + pad512(size));
@@ -491,7 +493,7 @@ public final class ModelPackInstaller {
                         while (left > 0) {
                             int want = (int) Math.min(buf.length, left);
                             int r = in.read(buf, 0, want);
-                            if (r <= 0) throw new Exception("tar 数据截断：" + name);
+                            if (r <= 0) throw new Exception(UiLanguage.text("tar 数据截断：", "Datos tar incompletos: ") + name);
                             os.write(buf, 0, r);
                             left -= r;
                             bytes += r;
@@ -599,7 +601,7 @@ public final class ModelPackInstaller {
             got += r;
         }
         if (got == 0) return false;
-        if (got < len) throw new Exception("tar 头截断");
+        if (got < len) throw new Exception(UiLanguage.text("tar 头截断", "Cabecera tar incompleta"));
         return true;
     }
 
@@ -654,7 +656,7 @@ public final class ModelPackInstaller {
         OutputStream out = null;
         try {
             in = c.getContentResolver().openInputStream(uri);
-            if (in == null) throw new Exception("无法读取所选文件");
+            if (in == null) throw new Exception(UiLanguage.text("无法读取所选文件", "No se pudo leer el archivo seleccionado"));
             out = new FileOutputStream(dst);
             byte[] buf = new byte[65536];
             long n = 0;
@@ -699,7 +701,7 @@ public final class ModelPackInstaller {
         if (name == null) name = "";
         boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
         if (isDir) {
-            if (!out.isDirectory() && !out.mkdirs()) throw new Exception("无法创建目录 " + name);
+            if (!out.isDirectory() && !out.mkdirs()) throw new Exception(UiLanguage.text("无法创建目录 ", "No se pudo crear la carpeta ") + name);
             Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,
                     DocumentsContract.getDocumentId(docUri));
             List<String> ids = new ArrayList<String>();
@@ -726,7 +728,7 @@ public final class ModelPackInstaller {
         OutputStream os = null;
         try {
             in = cr.openInputStream(docUri);
-            if (in == null) throw new Exception("无法读取 " + name);
+            if (in == null) throw new Exception(UiLanguage.text("无法读取 ", "No se pudo leer ") + name);
             os = new FileOutputStream(target);
             byte[] buf = new byte[65536];
             int r;

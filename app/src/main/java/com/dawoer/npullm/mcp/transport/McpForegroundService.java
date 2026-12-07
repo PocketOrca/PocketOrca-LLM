@@ -1,5 +1,7 @@
 package com.dawoer.npullm.mcp.transport;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -104,8 +106,8 @@ public final class McpForegroundService extends Service {
         if (nm == null) return;
         // 硬约束：通道 importance 首次创建即冻结，改 importance 必须换 CHANNEL_ID
         NotificationChannel ch = new NotificationChannel(
-                McpConfig.CHANNEL_ID, "MCP 服务", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("对外提供 MCP 接口，供 PC 上的 agent 调用手机能力");
+                McpConfig.CHANNEL_ID, UiLanguage.text("MCP 服务", "Servicio MCP"), NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription(UiLanguage.text("对外提供 MCP 接口，供 PC 上的 agent 调用手机能力", "Permite a un agente vinculado utilizar funciones del teléfono"));
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
 
@@ -118,8 +120,8 @@ public final class McpForegroundService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, McpConfig.CHANNEL_ID)
                 : new Notification.Builder(this);
-        b.setContentTitle("MCP 服务运行中")
-                .setContentText("端口 " + McpConfig.PORT + " · 仅供局域网内已配对客户端使用")
+        b.setContentTitle(UiLanguage.text("MCP 服务运行中", "Servicio MCP en ejecución"))
+                .setContentText(UiLanguage.text("端口 ", "Puerto ") + McpConfig.PORT + UiLanguage.text(" · 仅供局域网内已配对客户端使用", " · solo clientes vinculados en la red local"))
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
                 .setOngoing(true)
                 .setContentIntent(pi);
@@ -135,7 +137,7 @@ public final class McpForegroundService extends Service {
     private void startServer() {
         String key = McpConfig.ensureKey(this);
         if (key == null) {
-            Log.e(TAG, "key 生成失败，服务不启动");
+            Log.e(TAG, UiLanguage.text("key 生成失败，服务不启动", "Error al generar la clave. El servicio está detenido."));
             return;
         }
 
@@ -212,7 +214,7 @@ public final class McpForegroundService extends Service {
             running = true;
             Log.i(TAG, "MCP listening on " + McpConfig.PORT + " tools=" + reg.visibleCount());
         } else {
-            Log.e(TAG, "端口 " + McpConfig.PORT + " 启动失败");
+            Log.e(TAG, UiLanguage.text("端口 ", "Puerto ") + McpConfig.PORT + UiLanguage.text(" 启动失败", " no pudo iniciar"));
         }
     }
 
@@ -252,7 +254,7 @@ public final class McpForegroundService extends Service {
             try {
                 return ToolDiag.build(ctx, reg, lines, deep).toString();
             } catch (Throwable t) {
-                return "{\"verdict\":\"blocked\",\"error\":\"诊断异常: " + t.getClass().getSimpleName() + "\"}";
+                return UiLanguage.text("{\"verdict\":\"blocked\",\"error\":\"诊断异常: ", "{\"verdict\":\"blocked\",\"error\":\"Error de diagnóstico: ") + t.getClass().getSimpleName() + "\"}";
             }
         }
     }

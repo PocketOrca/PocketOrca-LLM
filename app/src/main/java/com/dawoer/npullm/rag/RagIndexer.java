@@ -1,5 +1,7 @@
 package com.dawoer.npullm.rag;
 
+import com.dawoer.npullm.UiLanguage;
+
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
@@ -91,7 +93,7 @@ public final class RagIndexer {
         currentFile = "";
         try {
             if (dirUri == null || dirUri.length() == 0) {
-                r.error = "尚未选择文档目录";
+                r.error = UiLanguage.text("尚未选择文档目录", "Selecciona una carpeta de documentos");
                 phase = "idle";
                 return r;
             }
@@ -198,7 +200,7 @@ public final class RagIndexer {
         currentFile = "";
         try {
             if (wins == null || wins.isEmpty()) {
-                r.error = "还没有聊天记录";
+                r.error = UiLanguage.text("还没有聊天记录", "El historial del chat está vacío");
                 phase = "idle";
                 return r;
             }
