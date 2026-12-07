@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:name=".LiteRtApplication">
+        <uses-native-library android:name="libvndksupport.so" android:required="false"/>
+        <provider android:name=".mcp.shell.ShellProxyProvider"
+            android:authorities="${applicationId}.shellproxy" tools:replace="android:authorities"/>
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku" tools:replace="android:authorities"/>
+    </application>
+</manifest>

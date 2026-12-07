@@ -1,0 +1,9 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+// LiteRT-LM 0.20.1 ships Java 25 class files. Use a D8 that can read them.
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools:r8:9.5.34' }
+}
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'PocketOrca'
+include ':app'

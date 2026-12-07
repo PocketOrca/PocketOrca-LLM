@@ -21,6 +21,13 @@ Free forever · No ads · No in-app purchases
 > This app ships **no model files** — download a GGUF model yourself after installing (see [User Guide §2](docs/USER-GUIDE.md#2-download-models)).<br>
 > Built on [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). Many thanks to the open-source community.
 
+## Optional LiteRT-LM build
+
+Choose a local `.litertlm` model in the service's model picker, select LiteRT GPU or LiteRT CPU and start the service. The text backend supports streaming chat, system and conversation history, the configured port and bearer key. Turn off chat tool mode when using LiteRT. Selecting a GGUF restores the previous GGUF engine.
+
+Build with JDK 21, Android SDK 36, and Gradle 8.11.1 using `gradle :app:assembleLitertDebug`. The ARM64 test APK targets Android 13 and later and installs alongside the official app as `com.dawoer.npullm.litert`. The Gradle build verifies and extracts the existing native libraries from the upstream v1.5.3 release.
+
+
 ## What is it
 
 PocketOrca-LLM turns your Snapdragon phone into an LLM server for your local network:

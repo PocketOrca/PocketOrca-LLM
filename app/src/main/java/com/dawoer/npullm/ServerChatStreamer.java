@@ -79,6 +79,7 @@ final class ServerChatStreamer {
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("Accept", "text/event-stream");
+            c.setRequestProperty("Accept-Encoding", "identity");
             if (bearer != null && !bearer.isEmpty())
                 c.setRequestProperty("Authorization", "Bearer " + bearer);
             OutputStream os = c.getOutputStream();
