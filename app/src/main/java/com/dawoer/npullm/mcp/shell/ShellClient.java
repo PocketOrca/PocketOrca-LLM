@@ -16,7 +16,9 @@ import android.os.Bundle;
  */
 public final class ShellClient {
 
-    private static final Uri URI = Uri.parse("content://" + ShellProxyProvider.AUTHORITY);
+    private static Uri uri(Context ctx) {
+        return Uri.parse("content://" + ctx.getPackageName() + ".shellproxy");
+    }
 
     private ShellClient() {}
 
@@ -31,7 +33,7 @@ public final class ShellClient {
         String got = "";
         try {
             ContentResolver cr = ctx.getContentResolver();
-            Bundle b = cr.call(URI, ShellProxyProvider.M_STATE, null, null);
+            Bundle b = cr.call(uri(ctx), ShellProxyProvider.M_STATE, null, null);
             if (b != null) {
                 String v = b.getString(ShellProxyProvider.K_STATE);
                 if (v != null) got = v;
@@ -55,7 +57,7 @@ public final class ShellClient {
             Bundle in = new Bundle();
             in.putStringArray(ShellProxyProvider.K_CMD, cmd);
             ContentResolver cr = ctx.getContentResolver();
-            Bundle b = cr.call(URI, ShellProxyProvider.M_RUN, null, in);
+            Bundle b = cr.call(uri(ctx), ShellProxyProvider.M_RUN, null, in);
             if (b == null) return null;
             int code = b.getInt(ShellProxyProvider.K_CODE, -1);
             if (code < 0) return null;      // 代理层失败（未就绪/exec null）→ 不冒充命令结果

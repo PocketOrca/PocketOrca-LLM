@@ -378,7 +378,9 @@ public class MainActivity extends Activity {
         ArrayList<File> dirs = new ArrayList<>(), ggufs = new ArrayList<>();
         for (File f : fs) {
             if (f.isDirectory()) dirs.add(f);
-            else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")) ggufs.add(f);
+            else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")
+                    || (getApplication() instanceof LiteRtHost
+                    && f.getName().toLowerCase(Locale.US).endsWith(".litertlm"))) ggufs.add(f);
         }
         Collections.sort(dirs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
         Collections.sort(ggufs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
@@ -389,6 +391,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle(dir.getPath())
             .setItems(items.toArray(new String[0]), (dlg, w) -> {
+                if (w >= files.size()) return;
                 File f = files.get(w);
                 if (f.isDirectory()) {
                     prefs.edit().putString("dir", f.getPath()).apply();
@@ -1683,6 +1686,12 @@ public class MainActivity extends Activity {
     static final class Bridge {
         private final java.lang.ref.WeakReference<MainActivity> act;
         Bridge(MainActivity a) { act = new java.lang.ref.WeakReference<>(a); }
+
+        @JavascriptInterface
+        public boolean hasLiteRt() {
+            MainActivity a = act.get();
+            return a != null && a.getApplication() instanceof LiteRtHost;
+        }
 
         @JavascriptInterface
         public void pickModel() {

@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+    id 'org.jetbrains.kotlin.android' version '2.3.20'
+}
+android {
+    namespace 'com.dawoer.npullm'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.dawoer.npullm.litert'
+        minSdk 33
+        targetSdk 36
+        versionCode 220
+        versionName '1.5.3-litert'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    flavorDimensions += 'engine'
+    productFlavors { litert { dimension 'engine' } }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.jniLibs.srcDirs += ['build/runtime/jniLibs']
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/*.so'] } }
+}
+dependencies {
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.20.1'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+    implementation files('build/runtime/sherpa.jar')
+}
+tasks.named('preBuild').configure { dependsOn 'prepareEngines' }
+tasks.register('prepareEngines', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'bash', 'scripts/prepare-engines.sh'
+    inputs.file rootProject.file('scripts/prepare-engines.sh')
+    outputs.dir layout.buildDirectory.dir('runtime')
+}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

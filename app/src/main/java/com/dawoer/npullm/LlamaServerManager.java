@@ -234,6 +234,7 @@ final class LlamaServerManager {
 
     /* ---------- profiles ---------- */
 
+    private AutoCloseable liteRt;
     private JSONObject profiles;
 
     private synchronized void loadProfiles() {
@@ -480,6 +481,32 @@ final class LlamaServerManager {
         log.clear();
         stopping.set(false);
 
+        boolean cpuLite = "litert-cpu".equals(profileId);
+        boolean useLite = cpuLite || "litert".equals(profileId);
+        if (useLite != (modelPath != null && modelPath.toLowerCase(java.util.Locale.ROOT).endsWith(".litertlm"))) {
+            pushState(ST_ERROR, "LiteRT → .litertlm · llama.cpp → .gguf");
+            return;
+        }
+        if (useLite) {
+            String label = cpuLite ? "LiteRT CPU" : "LiteRT GPU";
+            if (!(ctx.getApplicationContext() instanceof LiteRtHost)) {
+                pushState(ST_ERROR, "当前版本未包含 LiteRT");
+                return;
+            }
+            lastSlotSave = false;
+            pushState(ST_STARTING, label + "…");
+            try {
+                LiteRtHost app = (LiteRtHost) ctx.getApplicationContext();
+                liteRt = app.startLiteRt(publicOn ? "0.0.0.0" : "127.0.0.1", newPort,
+                        modelPath, ctxSize, lastApiKey, cpuLite, threads);
+                pushState(ST_RUNNING, label);
+            } catch (Exception | LinkageError e) {
+                logLine("[" + label + "] " + e);
+                pushState(ST_ERROR, e.toString());
+            }
+            return;
+        }
+
         // v1.4.0: bmoe engine — vc105 起改走对外服务形态：APK 拉起
         // bmoe-http-bridge（OpenAI /v1 + /health，Bearer 鉴权对齐 vc104），
         // 由 bridge spawn libbmoecli.so --session。服务页选 MoE 模型点
@@ -607,7 +634,10 @@ final class LlamaServerManager {
     synchronized void stop() {
         if (state == ST_READY || state == ST_ERROR) return;
         // adopted orphan has no Process handle — kill the port owner by name
-        if (proc == null && jniServer == null) killOrphanByPort();
+        if (liteRt != null) {
+            try { liteRt.close(); } catch (Exception e) { logLine("[LiteRT] " + e); }
+            liteRt = null;
+        } else if (proc == null && jniServer == null) killOrphanByPort();
         stopping.set(true);
         pushState(ST_READY, "已停止");
         BmoeAdapter b = bmoe;
@@ -683,7 +713,7 @@ final class LlamaServerManager {
             // was actually running. pid is display-only; make it non-fatal.
             Process pr = proc;
             if (pr != null && pr.isAlive()) {
-                try { j.put("pid", pr.pid()); } catch (Throwable ignored) {}
+                try { j.put("pid", Process.class.getMethod("pid").invoke(pr)); } catch (Throwable ignored) {}
             }
         } catch (JSONException ignored) {}
         return j.toString();

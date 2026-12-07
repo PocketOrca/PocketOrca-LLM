@@ -102,7 +102,7 @@ final class BmoeSession {
     }
 
     private static String pidOf(Process p) {
-        try { return String.valueOf(p.pid()); } catch (Throwable t) { return "?"; }
+        try { return String.valueOf(Process.class.getMethod("pid").invoke(p)); } catch (Throwable t) { return "?"; }
     }
 
     /** Send one generate request; results stream back through Callbacks. */

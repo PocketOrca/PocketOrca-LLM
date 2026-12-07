@@ -522,6 +522,9 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
 #paramsCliHead .chev { margin-left: auto; font-size: 14px; transition: transform .18s; }
 #paramsCliCard.open #paramsCliHead .chev { transform: rotate(90deg); }
 #btnSend { padding: 10px; font-size: 14px; }
+#params.litert-params #rowSleepIdle, #params.litert-params #rowKvSel,
+#params.litert-params #rowUbatch, #params.litert-params .llama-param,
+#params.litert-gpu .cpu-threads { display: none !important; }
 </style>
 </head>
 <body>
@@ -735,7 +738,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
               <button data-si="1800">30m</button>
             </div>
           </div>
-          <div class="prow">
+          <div class="prow cpu-threads">
             <div class="plabel"><div><span data-i18n="CPU 线程">CPU 线程</span><div class="phint" data-i18n="NPU 下影响 CPU 侧辅助计算">NPU 下影响 CPU 侧辅助计算</div></div></div>
             <div class="stepper">
               <button onclick="stepThreads(-1)">−</button>
@@ -755,7 +758,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
             <div class="plabel"><div><span data-i18n="深度思考">深度思考</span><div class="phint" data-i18n="Qwen3 系 · 开启更慢更深">Qwen3 系 · 开启更慢更深</div></div></div>
             <label class="switch"><input type="checkbox" id="reasoning"><span class="knob"></span></label>
           </div>
-          <div class="prow">
+          <div class="prow llama-param">
             <div class="plabel"><div><span data-i18n="KV 卸载">KV 卸载</span></div></div>
             <label class="switch"><input type="checkbox" id="kvoff"><span class="knob"></span></label>
           </div>
@@ -787,10 +790,10 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
             <div class="plabel"><div><span data-i18n="是否启用本地服务Key">是否启用本地服务Key</span></div></div>
             <label class="switch"><input type="checkbox" id="keyOn"><span class="knob"></span></label>
           </div>
-          <div class="srow" style="border-bottom:none;padding-bottom:2px">
+          <div class="srow llama-param" style="border-bottom:none;padding-bottom:2px">
             <div class="plabel"><div><span data-i18n="自定义 CLI 参数">自定义 CLI 参数</span></div></div>
           </div>
-          <textarea class="setarea" id="cliArgsBox" rows="2" data-i18n-ph="例: --threads 6 --cache-type-k q8_0" placeholder="例: --threads 6 --cache-type-k q8_0" style="width:100%;margin:0"></textarea>
+          <textarea class="setarea llama-param" id="cliArgsBox" rows="2" data-i18n-ph="例: --threads 6 --cache-type-k q8_0" placeholder="例: --threads 6 --cache-type-k q8_0" style="width:100%;margin:0"></textarea>
         </div>
       </div>
 
@@ -1481,5 +1484,6 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
   }
 })();
 </script>
+<script src="litert-ui.js"></script>
 </body>
 </html>
