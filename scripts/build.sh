@@ -33,8 +33,8 @@ SRC=$HOME/npu-llm-apk/mtp16-stage
 #   JS 侧 _bmoeOn 由用户开关「启用MOE服务」控制（vc137 起不再构建期注入；
 #   localStorage npullmMoeSvc，默认关；关闭时不检测 GGUF 是否 MoE）。
 #   版本号 UI 全变体只显示 1.4.0，build 号仅留在 versionCode/日志（用户要求）。
-VC=220
-VN=1.5.3
+VC=223
+VN=1.5.5
 VARIANT=${VARIANT:-std}
 # vc105: bmoe 闭包全变体打包（服务页 MoE 检测 + O_Direct 导入启动走 bmoe
 # --session 引擎；vc137 起由用户开关「启用MOE服务」控制，默认关）。
@@ -511,7 +511,7 @@ grep -Fq '失敗不消費，下輪補發。' $APP/assets/app.js || { echo VC217_
 grep -Fq '"MCP service"' $APP/assets/app.js || { echo VC217_JS_MCP_SERVICE_EN_MISSING; exit 1; }
 grep -Fq '"Proactive push"' $APP/assets/app.js || { echo VC217_JS_PUSH_EN_MISSING; exit 1; }
 grep -Fq '"MCP 服務"' $APP/assets/app.js || { echo VC217_JS_MCP_SERVICE_TW_MISSING; exit 1; }
-grep -Fq '"vc220-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java || { echo VC217_PROTO_TAG_STALE; exit 1; }
+grep -Fq '"vc223-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java || { echo VC217_PROTO_TAG_STALE; exit 1; }
 
 # ---- vc220 门禁：新对话自动起服（起不来不开段） + 清空待投递（pending+failed） ----
 grep -Fq 'vc220: 服务未运行先拉起' $APP/assets/app.js || { echo VC220_JS_SEGNEW_AUTOSTART_MISSING; exit 1; }
@@ -905,7 +905,7 @@ grep -Fq "forceBundledVendor()" $APP/java/com/dawoer/npullm/LlamaServerManager.j
 # linker 在 dlopen 阶段就拒绝 → HTP 设备表为空 → --device HTP0 invalid device。
 grep -Fq "static int closeDeps(" "$VD" || { echo VC212_CLOSURE_MISSING; exit 1; }
 grep -Fq "static List<String> needed(" "$VD" || { echo VC212_NEEDED_MISSING; exit 1; }
-grep -Fq "closeDeps(outDir, nativeDir, sysDirs, log)" "$VD" || { echo VC212_CLOSURE_NOT_WIRED; exit 1; }
+grep -Fq "closeDeps(outDir, nativeDir, sysDirs, log" "$VD" || { echo VC212_CLOSURE_NOT_WIRED; exit 1; }
 grep -Fq "vendor.qti.hardware.dsp@1.0.so" "$VD" || { echo VC212_ROOTCAUSE_DOC_MISSING; exit 1; }
 grep -Fq "testVc212();" $APP/java/com/dawoer/npullm/LlamaLogicTest.java || { echo VC212_TEST_MISSING; exit 1; }
 if grep -Fq 'PROTO_TAG = "vc211-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java; then echo VC212_PROTO_TAG_STALE; exit 1; fi
@@ -924,6 +924,43 @@ if [ -f $APP/java/com/dawoer/npullm/mcp/tools/ToolMessageSend.java ]; then echo 
 grep -Fq 'getPackageInfo(getPackageName(), 0).versionName' $APP/java/com/dawoer/npullm/mcp/transport/McpForegroundService.java || { echo VC213_INFO_VERSION_MISSING; exit 1; }
 grep -Fq 'testVc213();' $APP/java/com/dawoer/npullm/LlamaLogicTest.java || { echo VC213_TEST_MISSING; exit 1; }
 if grep -Fq 'PROTO_TAG = "vc212-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java; then echo VC213_PROTO_TAG_STALE; exit 1; fi
+
+# vc221r3 门禁：GPU 档("ocl")是 in-process JNI，applyExecEnvPolicy 的 ProcessBuilder env 不生效。
+# COOPK_DP4A=0 必须在 JniServer 静态块里 setenv（且先于 loadLibrary），否则 Q4_K 重新乱码。
+grep -Fq 'Os.setenv(ENV_COOPK_DP4A, "0", true)' $APP/java/com/dawoer/npullm/JniServer.java || { echo VC221R3_JNI_ENV_MISSING; exit 1; }
+grep -Fq 'System.loadLibrary("ggml-opencl")' $APP/java/com/dawoer/npullm/JniServer.java || { echo VC221R3_JNI_LOADLIB_MISSING; exit 1; }
+# 顺序判据：setenv 行号必须小于 loadLibrary("ggml-opencl") 行号
+L_SET=$(grep -n 'Os.setenv(ENV_COOPK_DP4A' $APP/java/com/dawoer/npullm/JniServer.java | head -1 | cut -d: -f1)
+L_LD=$(grep -n 'System.loadLibrary("ggml-opencl")' $APP/java/com/dawoer/npullm/JniServer.java | head -1 | cut -d: -f1)
+[ -n "$L_SET" ] && [ -n "$L_LD" ] && [ "$L_SET" -lt "$L_LD" ] || { echo VC221R3_JNI_ENV_ORDER_BAD; exit 1; }
+
+# ======== vc222：系统公共库组同侧归一（一加 Ace6 / A16：vendor 老 libbinder × system libutils 混代）========
+# 设备模式闭包把 /vendor/lib64/libbinder.so 复制进 vqti，而该机 /vendor 无 libutils.so，
+# 组内 libutils 取自 /system（A16 已无 get_trace_enabled_tags）→ vendor 老版 libbinder 的
+# 未定义符号无人提供 → dlopen libcdsprpc.so 失败 → HTP 表空 → --device HTP0 invalid → exit 1。
+# 修法：SYS_GROUP 同侧归一（跨侧整组换同侧）+ 捆绑模式闭包候选侧 /system 优先 + 符号降级回滚。
+grep -Fq 'static final String[] SYS_GROUP' "$VD" || { echo VC222_SYS_GROUP_MISSING; exit 1; }
+grep -Fq '"libbinder.so", "libbinder_ndk.so", "libutils.so", "libcutils.so"' "$VD" || { echo VC222_SYS_GROUP_CONTENT_BAD; exit 1; }
+grep -Fq 'String[] depOrder = useDevice ? sysDirs : sysFirstOrder(sysDirs);' "$VD" || { echo VC222_DEPORDER_MISSING; exit 1; }
+grep -Fq 'static String[] sysFirstOrder(' "$VD" || { echo VC222_SYSFIRST_MISSING; exit 1; }
+grep -Fq 'String swapped = unifySysGroup(outDir, sysDirs, depOrder, log);' "$VD" || { echo VC222_UNIFY_NOT_WIRED; exit 1; }
+grep -Fq 'closeDeps(outDir, nativeDir, sysDirs, log, depOrder)' "$VD" || { echo VC222_CLOSEDEPS_ORDER_NOT_WIRED; exit 1; }
+grep -Fq 'restoreGroup(outDir, snap)' "$VD" || { echo VC222_ROLLBACK_MISSING; exit 1; }
+grep -Fq 'reconcileSyms(outDir, nativeDir, sysDirs, log, depOrder)' "$VD" || { echo VC222_RECONCILE_ORDER_NOT_WIRED; exit 1; }
+grep -Fq 'testVc222();' $APP/java/com/dawoer/npullm/LlamaLogicTest.java || { echo VC222_TEST_MISSING; exit 1; }
+if grep -Fq 'PROTO_TAG = "vc221-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java; then echo VC222_PROTO_TAG_STALE; exit 1; fi
+
+# ======== vc223：系统 ABI 稳定库一律 /system 优先（OnePlus 15 / SM8850 / A16，llama.cpp #27677 同源）========
+# vqti 前置 vendor 版 libbinder/libbinder_ndk 后，FastRPC 走 HAL fallback（app 无权开 /dev/fastrpc-cdsp）
+# 时的 AIDL 查找 isDeclared=False → 退回 HIDL 也拿不到 IDspService → openSession 失败 → err 114/0x72。
+# 上游实证：只前置 DSP 私有库、系统库留给系统，OpenCL+HTP 双后端可用。
+grep -Fq 'static boolean isSysGroup(' "$VD" || { echo VC223_ISSYSGROUP_MISSING; exit 1; }
+grep -Fq 'if (isSysGroup(name)) {' "$VD" || { echo VC223_SYSGROUP_PRIORITY_MISSING; exit 1; }
+grep -Fq 'File sysLib = findInSys(name, sysFirst);' "$VD" || { echo VC223_SYSFIRST_LOOKUP_MISSING; exit 1; }
+grep -Fq 'String[] sysFirst = sysFirstOrder(sysDirs);' "$VD" || { echo VC223_SYSFIRST_DECL_MISSING; exit 1; }
+grep -Fq 'isSysGroup(name) ? sysFirstOrder(order) : order' "$VD" || { echo VC223_CLOSEDEPS_SYSGROUP_NOT_WIRED; exit 1; }
+grep -Fq 'testVc223();' $APP/java/com/dawoer/npullm/LlamaLogicTest.java || { echo VC223_TEST_MISSING; exit 1; }
+if grep -Fq 'PROTO_TAG = "vc222-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java; then echo VC223_PROTO_TAG_STALE; exit 1; fi
 
 echo "== javac =="
 # vc205: 编译链修复。vc204 的判定证据是 messages_send 回执 chars=149（正文 79 字）——服务端拿到
@@ -1017,6 +1054,14 @@ cp $ROOT/vendor-libs/libc++.so $OUT/lib/arm64-v8a/libc++.so
 for f in $SRC/*.so; do
   cp $f $OUT/lib/arm64-v8a/
 done
+
+# --- vc221r2: OpenCL 回退已撤销（1209 真机 A/B 实锤：b8c013d4 即含上游 56b9eb2
+# 对齐修复；vc151 回退反而 ABI 断裂 SIGSEGV。乱码真根因=COOPK_DP4A 内核在
+# Adreno 830 算错，由 Java 侧注入 GGML_OPENCL_COOPK_DP4A=0 修复，见
+# LlamaServerManager.applyExecEnvPolicy）。此处仅校验 mtp16-stage 库 identity。
+OCL_MD5=$(md5sum $OUT/lib/arm64-v8a/libggml-opencl.so | awk '{print $1}')
+[ "$OCL_MD5" = "b8c013d4ca93249df8d300b94d9b275e" ] || { echo OCL_MD5_UNEXPECTED: $OCL_MD5; exit 1; }
+echo "   opencl backend = mtp16-stage b8c013d4 (COOPK_DP4A disabled via env)"
 # HTP skels: 0906 实测 16KB 重编版 (htp-libs-16k) 导致 NPU 引擎不可用，
 # 回滚到 v0.4.3 验证过的原始 skel（4KB 对齐）。16KB 合规将随上游修复恢复。
 # 备份的 16KB 版在 /tmp/htp16k-backup/ 与 G14 归档。
@@ -1099,7 +1144,7 @@ mkdir -p $OUT/bmoe-stage
 # libc++_shared NEEDED 全 0 故不打包）。hexagon backend 随闭包换 lbm 名；
 # 4 个 htp skel 以 lbm* 名入包（jniLibs 名字唯一），运行时由 BmoeServiceManager
 # 还原真名到 cacheDir/bmoe-skels 并前置 ADSP_LIBRARY_PATH。
-BMOE_DIST=$HOME/bmoe-work/dist-hexagon
+BMOE_DIST=$HOME/npu-llm-apk/bmoe-dist/dist-hexagon
 cp $BMOE_DIST/bmoe-cli $OUT/bmoe-stage/libbmoecli.so
 cp $BMOE_DIST/libggml.so \
    $BMOE_DIST/libggml-base.so \
@@ -1112,7 +1157,7 @@ cp $BMOE_DIST/libggml-htp-v73.so $BMOE_DIST/libggml-htp-v75.so \
    $BMOE_DIST/libggml-htp-v79.so $BMOE_DIST/libggml-htp-v81.so \
    $OUT/bmoe-stage/
 # bridge is NOT rebuilt in dist-hexagon (self-contained, no ggml deps) — pick it from dist/
-cp $HOME/bmoe-work/dist/bmoe-http-bridge $OUT/bmoe-stage/libbmoehttp.so
+cp $HOME/npu-llm-apk/bmoe-dist/bmoe-http-bridge $OUT/bmoe-stage/libbmoehttp.so
 bash $ROOT/rename-bmoe-libs.sh $OUT/bmoe-stage
 cp $OUT/bmoe-stage/*.so $OUT/lib/arm64-v8a/
 rm -rf $OUT/bmoe-stage

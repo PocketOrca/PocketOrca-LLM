@@ -64,6 +64,24 @@ final class VendorDsp {
             "libhardware.so",
     };
 
+    /**
+     * vc222: 系统公共库组 —— 组内成员的「来源侧」必须一致（要么全 /vendor，要么全 /system）。
+     *
+     * 事故（一加 Ace 6 / A16 / ColorOS）：设备模式下主判取 /vendor/lib64/libcdsprpc.so，
+     * 闭包把 /vendor/lib64/libbinder.so 复制进 vqti；而该机 /vendor 没有 libutils.so，
+     * 组内 libutils 从 /system 取（A16 已无 get_trace_enabled_tags）→ vendor 老版
+     * libbinder 的未定义符号 get_trace_enabled_tags 无人提供 → dlopen libcdsprpc.so 失败
+     * → HTP 设备表空 → `--device HTP0` invalid device → 进程 exit 1（stderr 未回传 UI）。
+     * 用户实证：换 /system/lib64/libbinder.so 后 HTP0 可用。
+     *
+     * 为什么 reconcileSyms 抓不到：alt 候选指到的 /system 文件就是 vqti 里那一份（同内容），
+     * 「候选提供更多符号」判据恒不成立 → 保守放行。组级同侧归一才能覆盖。
+     */
+    static final String[] SYS_GROUP = {
+            "libbinder.so", "libbinder_ndk.so", "libutils.so", "libcutils.so",
+            "libbase.so", "libhidlbase.so", "libhardware.so",
+    };
+
     /** htp-drv.cpp 中 dlsym(..., false) 的必需要在册符号（字符串化名）。缺一个就跑不起来。 */
     static final String[] REQ_SYMS = {
             "rpcmem_alloc", "rpcmem_free", "rpcmem_to_fd",
@@ -142,13 +160,47 @@ final class VendorDsp {
                       + (why == null ? "" : "；原因: " + why));
 
             int placed = 0;
+            // vc221: 同侧优先。主侧 = 主判 libcdsprpc 命中的目录（设备版时）；捆绑模式跳过。
+            // 旧逻辑按名字各挑各的侧，会把 libbinder_ndk(/system, A16 新) 与 libbinder(/vendor, 旧)
+            // 凑成跨代际组合，dlopen 缺 BBinder::setTransactionCodeMap → libcdsprpc 加载失败
+            // → HTP 表空 → invalid device: HTP0（一加13 / ColorOS 17 实证）。
+            String mainSide = useDevice ? deviceDir : null;
+            // vc222: 闭包补齐的「候选侧顺序」跟主判模式走——
+            //   设备模式 = 主侧优先（现状，S23U 已验证）；捆绑模式 = /system 优先，
+            //   因为捆绑库本身取自 A16，系统侧与它同代，vendor 侧是老代际（Ace6 混代根因）。
+            String[] depOrder = useDevice ? sysDirs : sysFirstOrder(sysDirs);
+            // vc223: 系统公共库的取件序——始终 /system 优先（同机同代），与主判模式无关。
+            String[] sysFirst = sysFirstOrder(sysDirs);
+            add(log, "[vqti] 模式=" + (useDevice ? ("device(" + deviceDir + ")") : "bundled")
+                    + "，闭包侧顺序=" + java.util.Arrays.toString(depOrder));
+            List<String> pendingCross = new ArrayList<>();
             for (int i = 0; i < LIBS.length; i++) {
                 String name = LIBS[i];
                 File bundled = new File(nativeDir, name);
+                // vc223: 系统 ABI 稳定库一律优先设备 /system 版（同机同代）。
+                // 事故（OnePlus 15 / SM8850 / A16，llama.cpp #27677 同源）：vqti 前置 vendor 版
+                // libbinder_ndk 后，FastRPC 的 AIDL HAL 查找 isDeclared=False，退回 HIDL 也拿不到
+                // IDspService → openSession 失败 → err 114 / 0x72。上游实证：只前置 DSP 私有库、
+                // 系统库留给系统，OpenCL+HTP 两后端都活。
+                if (isSysGroup(name)) {
+                    File sysLib = findInSys(name, sysFirst);
+                    if (sysLib != null && copy(sysLib, new File(outDir, name))) {
+                        add(log, "[vqti] " + name + " <- " + sysLib.getPath() + " (系统公共库 /system 优先)");
+                        placed++;
+                        continue;
+                    }
+                }
                 if (useDevice) {
-                    File dev = findInSys(name, sysDirs);
-                    if (dev != null && copy(dev, new File(outDir, name))) {
-                        add(log, "[vqti] " + name + " <- " + dev.getPath() + " (设备版 md5 " + md5(dev) + ")");
+                    File devMain = mainSide == null ? null : new File(mainSide, name);
+                    if (devMain != null && devMain.canRead() && copy(devMain, new File(outDir, name))) {
+                        add(log, "[vqti] " + name + " <- " + devMain.getPath() + " (主侧 md5 " + md5(devMain) + ")");
+                        placed++;
+                        continue;
+                    }
+                    File devAny = findInSys(name, sysDirs);
+                    if (devAny != null && copy(devAny, new File(outDir, name))) {
+                        pendingCross.add(name);
+                        add(log, "[vqti] " + name + " <- " + devAny.getPath() + " (主侧缺，跨侧待裁决)");
                         placed++;
                         continue;
                     }
@@ -171,7 +223,21 @@ final class VendorDsp {
             }
             // vc212: 闭包补齐。固定白名单猜不出代际差异（S23U 的 libcdsprpc 需要 HIDL 版
             // vendor.qti.hardware.dsp@1.0.so），必须按 ELF 头里的 DT_NEEDED 传递补齐。
-            if (placed > 0) closeDeps(outDir, nativeDir, sysDirs, log);
+            if (placed > 0) closeDeps(outDir, nativeDir, sysDirs, log, depOrder);
+            if (placed > 0) {
+                // vc222: 系统公共库组同侧归一（Ace6 vendor-libbinder × system-libutils 混代断链）。
+                java.util.Map<String, byte[]> snap = groupSnapshot(outDir);
+                String swapped = unifySysGroup(outDir, sysDirs, depOrder, log);
+                boolean deg = reconcileSyms(outDir, nativeDir, sysDirs, log, depOrder);
+                if (swapped != null && deg && snap != null) {
+                    restoreGroup(outDir, snap);
+                    add(log, "[vqti] 换侧后符号校验降级 → 已回滚系统公共库组到原状");
+                    swapped = null;
+                    deg = reconcileSyms(outDir, nativeDir, sysDirs, log, depOrder);
+                }
+                if (!pendingCross.isEmpty() && !deg)
+                    add(log, "[vqti] 跨侧待裁决 " + pendingCross.size() + " 件，符号校验通过");
+            }
             return placed > 0 ? outDir : null;
         } catch (Throwable t) {
             add(log, "[vqti] 准备异常: " + t);
@@ -205,6 +271,16 @@ final class VendorDsp {
      * @return 新复制的件数
      */
     static int closeDeps(File outDir, File nativeDir, String[] sysDirs, List<String> log) {
+        return closeDeps(outDir, nativeDir, sysDirs, log, sysDirs);
+    }
+
+    /**
+     * vc222: depOrder = 闭包候选侧顺序。捆绑模式下传「/system 优先」的序，避免把
+     * vendor 老代际库补进一套 A16 捆绑库（Ace6 混代根因）；设备模式维持 sysDirs 原序。
+     */
+    static int closeDeps(File outDir, File nativeDir, String[] sysDirs, List<String> log,
+                         String[] depOrder) {
+        String[] order = (depOrder == null || depOrder.length == 0) ? sysDirs : depOrder;
         List<File> queue = new ArrayList<>();
         File[] fs = outDir == null ? null : outDir.listFiles();
         if (fs != null) for (int i = 0; i < fs.length; i++) {
@@ -228,7 +304,7 @@ final class VendorDsp {
                     add(log, "[vqti] 闭包: " + name + " 归 linker/SysLibStubs（不复制）");
                     continue;
                 }
-                File dev = findInSysExt(name, sysDirs);
+                File dev = findInSysExt(name, isSysGroup(name) ? sysFirstOrder(order) : order);
                 if (dev != null && copy(dev, dst)) {
                     add(log, "[vqti] 闭包补充: " + f.getName() + " 需要 " + name
                             + " <- " + dev.getPath());
@@ -246,6 +322,259 @@ final class VendorDsp {
         }
         if (added > 0) add(log, "[vqti] 闭包补齐 " + added + " 件");
         return added;
+    }
+
+    // ---------------- vc221: 符号可解析校验（纯函数，零 Android 依赖，JVM 可直测） ----------------
+
+    /** 剥掉符号版本后缀 @/@@（如 foo@@VER_1.0 → foo）。 */
+    static String stripVer(String s) {
+        if (s == null) return null;
+        int i = s.indexOf('@');
+        return i < 0 ? s : s.substring(0, i);
+    }
+
+    /**
+     * 消费方未定义符号 − 提供方已定义符号 = 缺失符号（排序去重，便于断言）。
+     * 两侧都按 stripVer 归一后再比。consumer 为 null（解析失败）→ 空（不判冲突，保守不误杀）。
+     */
+    static List<String> missingSyms(Set<String> providerDefined, Set<String> consumerUndefined) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (consumerUndefined == null) return new ArrayList<>();
+        for (String s : consumerUndefined) {
+            if (s == null || s.isEmpty()) continue;
+            String base = stripVer(s);
+            if (base.isEmpty()) continue;
+            boolean ok = providerDefined != null
+                    && (providerDefined.contains(base) || providerDefined.contains(s));
+            if (!ok) out.add(base);
+        }
+        List<String> r = new ArrayList<>(out);
+        java.util.Collections.sort(r);
+        return r;
+    }
+
+    /** provider 能提供 missing 的全部符号 → true。provider 不可读/非 ELF → false。 */
+    static boolean canProvide(File provider, List<String> missing) {
+        if (missing == null || missing.isEmpty()) return true;
+        if (provider == null || !provider.canRead()) return false;
+        Set<String> def = SysLibStubs.dynSyms(provider, true);
+        if (def == null) return false;
+        return missingSyms(def, new HashSet<>(missing)).isEmpty();
+    }
+
+    /** 在 sysDirs 里找同名、但路径不同于 current 的文件（用于换侧裁决）。 */
+    static File findAlternateSide(String name, String currentPath, String[] sysDirs) {
+        if (sysDirs == null) return null;
+        for (int i = 0; i < sysDirs.length; i++) {
+            File f = new File(sysDirs[i], name);
+            if (f.canRead() && !f.getPath().equals(currentPath)) return f;
+        }
+        return null;
+    }
+
+    /**
+     * vc221: 对 vqti 目录内每条「X 依赖 Y 且 Y 也在 vqti」的边做符号校验，
+     * 判据=Y 候选版本比较（另一侧/捆绑能提供更多缺失符号才算冲突，防误杀本属其它库的符号）；
+     * 裁决：①换更好的侧/回落捆绑 ③删不掉才删 Y（回落 linker namespace）。
+     * 迭代至稳定，最多 4 轮。返回 degraded（发生过删除）。
+     */
+    static boolean reconcileSyms(File outDir, File nativeDir, String[] sysDirs, List<String> log) {
+        return reconcileSyms(outDir, nativeDir, sysDirs, log, sysDirs);
+    }
+
+    /** vc222: depOrder = 换侧候选顺序（与 closeDeps 同一套语义）。 */
+    static boolean reconcileSyms(File outDir, File nativeDir, String[] sysDirs, List<String> log,
+                                 String[] depOrder) {
+        String[] altOrder = (depOrder == null || depOrder.length == 0) ? sysDirs : depOrder;
+        boolean degraded = false;
+        for (int round = 0; round < 4; round++) {
+            boolean changed = false;
+            File[] fs = outDir == null ? null : outDir.listFiles();
+            if (fs == null) return degraded;
+            for (int xi = 0; xi < fs.length; xi++) {
+                File x = fs[xi];
+                if (!x.isFile() || !x.getName().endsWith(".so")) continue;
+                List<String> need = needed(x);
+                Set<String> und = SysLibStubs.dynSyms(x, false);
+                if (need == null || need.isEmpty() || und == null) continue;
+                for (int yi = 0; yi < need.size(); yi++) {
+                    String y = need.get(yi);
+                    if (y == null || noCopy(y)) continue;
+                    File py = new File(outDir, y);
+                    if (!py.canRead()) continue;
+                    Set<String> def = SysLibStubs.dynSyms(py, true);
+                    if (def == null) { // provider 解析不了：保守不判冲突
+                        add(log, "[vqti] " + y + " dynsym 不可解析，跳过符号校验");
+                        continue;
+                    }
+                    List<String> miss = missingSyms(def, und);
+                    if (miss.isEmpty()) continue;
+                    // 代际判据（vc221）：X 的某 undef 不在 Y 里 ≠ 冲突——它可能属于别的库
+                    //（bionic 沿全局组解析，如 AIBinder_* 本就归系统 libbinder.so）。
+                    // 只有当「Y 的另一个候选（另一侧/捆绑）能提供更多缺失符号」时，
+                    // 才证明 s 属于 Y 的 API 面且 vqti 版偏旧 → 真代际冲突，进入裁决。
+                    File alt = findAlternateSide(y, py.getPath(), altOrder);
+                    File b = nativeDir == null ? null : new File(nativeDir, y);
+                    File best = null;
+                    int bestMiss = miss.size();
+                    Set<String> bestDef = null;
+                    if (alt != null && alt.canRead()) {
+                        Set<String> d2 = SysLibStubs.dynSyms(alt, true);
+                        if (d2 != null) {
+                            int m2 = missingSyms(d2, und).size();
+                            if (m2 < bestMiss) { best = alt; bestMiss = m2; bestDef = d2; }
+                        }
+                    }
+                    if (b != null && b.canRead()) {
+                        Set<String> d3 = SysLibStubs.dynSyms(b, true);
+                        if (d3 != null) {
+                            int m3 = missingSyms(d3, und).size();
+                            if (m3 < bestMiss) { best = b; bestMiss = m3; bestDef = d3; }
+                        }
+                    }
+                    if (best == null) continue; // 无更好候选：s 归其它库，不判冲突
+                    add(log, "[vqti] 代际冲突: " + x.getName() + " -> " + y
+                            + " 缺 " + miss.size() + " 符号 (如 " + miss.get(0) + ")");
+                    if (copy(best, py)) {
+                        add(log, "[vqti] 换侧/回落 " + y + " <- " + best.getPath()
+                                + " (代际冲突，缺失 " + bestMiss + " 符号)");
+                        changed = true;
+                        continue;
+                    }
+                    if (py.delete()) {
+                        degraded = true;
+                        add(log, "[vqti] 警告: " + y + " 符号冲突无法消除，已从 vqti 移除");
+                    }
+                    changed = true;
+                }
+            }
+            if (!changed) return degraded; // 稳定
+        }
+        add(log, "[vqti] 警告: 符号裁决 4 轮未收敛");
+        return true;
+    }
+
+    // ---------------- vc222: 系统公共库组同侧归一（纯函数，零 Android 依赖，JVM 可直测） ----------------
+
+    /** 把 /system* 目录排到前面（捆绑模式：系统侧与 A16 捆绑库同代）。 */
+    static String[] sysFirstOrder(String[] dirs) {
+        if (dirs == null || dirs.length == 0) return dirs;
+        List<String> sys = new ArrayList<>();
+        List<String> rest = new ArrayList<>();
+        for (int i = 0; i < dirs.length; i++) {
+            if (dirs[i] == null) continue;
+            if ("system".equals(sideOf(dirs[i]))) sys.add(dirs[i]);
+            else rest.add(dirs[i]);
+        }
+        sys.addAll(rest);
+        return sys.toArray(new String[0]);
+    }
+
+    /** vc223: name 是否属于系统 ABI 稳定库组。 */
+    static boolean isSysGroup(String name) {
+        if (name == null) return false;
+        for (int i = 0; i < SYS_GROUP.length; i++) if (SYS_GROUP[i].equals(name)) return true;
+        return false;
+    }
+
+    /** 路径所属侧："system" / "vendor" / "other"；null 原样返回。
+     *  vc222: 除真实系统前缀外也认路径段（/system/、/vendor/、/odm/），
+     *  这样 JVM 测试用临时目录仿设备（…/system/、…/vendor/）也能判侧。 */
+    static String sideOf(String path) {
+        if (path == null) return null;
+        if (path.startsWith("/system") || path.contains("/system/") || path.endsWith("/system")) return "system";
+        if (path.startsWith("/vendor") || path.contains("/vendor/") || path.endsWith("/vendor")
+                || path.startsWith("/odm") || path.contains("/odm/") || path.endsWith("/odm")) return "vendor";
+        return "other";
+    }
+
+    /** 在 dirs 里找与 copy 内容完全一致的同名文件（判定 vqti 内文件来自哪一侧）。 */
+    static File findSourceOf(File copy, String[] dirs) {
+        if (copy == null || !copy.isFile() || dirs == null) return null;
+        String m = md5(copy);
+        if (m == null) return null;
+        for (int i = 0; i < dirs.length; i++) {
+            if (dirs[i] == null) continue;
+            File f = new File(dirs[i], copy.getName());
+            if (f.canRead() && m.equals(md5(f))) return f;
+        }
+        return null;
+    }
+
+    /** 组内成员当前内容快照（换侧前备份，降级时回滚）。 */
+    static java.util.Map<String, byte[]> groupSnapshot(File outDir) {
+        java.util.LinkedHashMap<String, byte[]> snap = new java.util.LinkedHashMap<>();
+        if (outDir == null) return snap;
+        for (int i = 0; i < SYS_GROUP.length; i++) {
+            File f = new File(outDir, SYS_GROUP[i]);
+            if (!f.isFile()) continue;
+            try {
+                snap.put(SYS_GROUP[i], java.nio.file.Files.readAllBytes(f.toPath()));
+            } catch (Throwable ignored) { }
+        }
+        return snap;
+    }
+
+    /** 用快照覆盖回 vqti（回滚）。返回恢复件数。 */
+    static int restoreGroup(File outDir, java.util.Map<String, byte[]> snap) {
+        if (outDir == null || snap == null) return 0;
+        int n = 0;
+        for (java.util.Map.Entry<String, byte[]> e : snap.entrySet()) {
+            File dst = new File(outDir, e.getKey());
+            try {
+                File tmp = new File(dst.getPath() + ".tmp");
+                java.io.FileOutputStream out = new java.io.FileOutputStream(tmp);
+                out.write(e.getValue());
+                out.close();
+                if (tmp.renameTo(dst)) n++;
+            } catch (Throwable ignored) { }
+        }
+        return n;
+    }
+
+    /**
+     * vc222: 系统公共库组同侧归一。vqti 内组内成员若跨侧（有的来自 /vendor、有的来自
+     * /system、有的来自捆绑），整组改取 depOrder 里第一个「present 成员齐备」的目录那一套。
+     *
+     * 只做「同侧」这一件事：不删件、不动非组成员；换侧后由调用方跑 reconcileSyms 复核，
+     * 判定降级则回滚（restoreGroup）。
+     *
+     * @return null = 未动作（本来同侧 / 无齐备候选）；非 null = 动作描述
+     */
+    static String unifySysGroup(File outDir, String[] sysDirs, String[] depOrder, List<String> log) {
+        if (outDir == null) return null;
+        List<File> present = new ArrayList<>();
+        Set<String> sides = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < SYS_GROUP.length; i++) {
+            File f = new File(outDir, SYS_GROUP[i]);
+            if (!f.isFile()) continue;
+            present.add(f);
+            File src = findSourceOf(f, sysDirs);
+            sides.add(src == null ? "bundled" : sideOf(src.getPath()));
+        }
+        if (present.size() < 2) return null;
+        if (sides.size() <= 1) return null;
+        String[] order = (depOrder == null || depOrder.length == 0) ? sysDirs : depOrder;
+        String target = null;
+        for (int i = 0; i < order.length && target == null; i++) {
+            if (order[i] == null) continue;
+            boolean ok = true;
+            for (int j = 0; j < present.size(); j++) {
+                if (!new File(order[i], present.get(j).getName()).canRead()) { ok = false; break; }
+            }
+            if (ok) target = order[i];
+        }
+        if (target == null) {
+            add(log, "[vqti] 系统公共库组跨侧 " + sides + " 但无齐备同侧候选，维持现状");
+            return null;
+        }
+        int done = 0;
+        for (int j = 0; j < present.size(); j++) {
+            if (copy(new File(target, present.get(j).getName()), present.get(j))) done++;
+        }
+        add(log, "[vqti] 系统公共库组跨侧 " + sides + " → 统一取 " + target
+                + "（" + done + "/" + present.size() + " 件）");
+        return "→" + target;
     }
 
     static File findInSysExt(String name, String[] sysDirs) {

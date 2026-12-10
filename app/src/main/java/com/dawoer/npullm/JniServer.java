@@ -11,7 +11,27 @@ package com.dawoer.npullm;
  * d8 constraint: no anonymous/inner classes/enums (bt34 NPE).
  */
 final class JniServer {
+    /**
+     * vc221r3: OpenCL 后端的 Q4_K coopmat-dp4a 内核（kernel_gemm_coopk_q4_k_q8_1_dp4a*）
+     * 在 Adreno 830 上算错 — 每层 Q4_K 都走它，输出恒定 token（Q4_0 的 coopk 内核正常）。
+     * ggml_cl_coopk_dp4a_enabled() 用函数内 static 缓存 getenv() 结果，首次调用即定型；
+     * 而 vc221r2 的修复只写在 applyExecEnvPolicy()（ProcessBuilder）里 —— 那只作用于
+     * exec 子进程（htp/mtp/cpu）。GPU 档 "ocl" 走本类 in-process 路径，从不经过
+     * ProcessBuilder，所以环境变量一直没生效（= Q4_K 依旧乱码的真因）。
+     * 必须在 dlopen libggml-opencl 之前 setenv，且改的是本进程的 environ。
+     */
+    static final String ENV_COOPK_DP4A = "GGML_OPENCL_COOPK_DP4A";
+
     static {
+        // 先注入再 loadLibrary：getenv 结果被 lib 内 static 缓存，晚于首次调用即无效。
+        try {
+            android.system.Os.setenv(ENV_COOPK_DP4A, "0", true);
+            android.util.Log.i("npullm", "[jni] " + ENV_COOPK_DP4A + "="
+                    + android.system.Os.getenv(ENV_COOPK_DP4A) + "（Q4_K coopk-dp4a 关闭）");
+        } catch (Throwable t) {
+            // 不许静默：失败必须进日志，否则 Q4_K 乱码会再次变成无证据的悬案
+            android.util.Log.w("npullm", "[jni] setenv " + ENV_COOPK_DP4A + " 失败: " + t);
+        }
         // v1.2.4: NDK verified runtime (v1.1 tree). The old Termux-lineage
         // stack (libggm * /libllm *) computes wrong logits on 8Gen2 (S23U GPU
         // garbled text, same root cause as the v1.2.2 CPU fix).

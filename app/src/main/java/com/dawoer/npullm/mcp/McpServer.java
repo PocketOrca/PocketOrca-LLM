@@ -283,7 +283,7 @@ public final class McpServer {
         return notFound(id);
     }
 
-    public static final String PROTO_TAG = "vc220-mcp4";
+    public static final String PROTO_TAG = "vc223-mcp4";
 
     // ---------------- 内部 ----------------
 

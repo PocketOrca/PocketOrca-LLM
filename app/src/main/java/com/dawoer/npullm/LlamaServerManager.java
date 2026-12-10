@@ -760,6 +760,13 @@ final class LlamaServerManager {
     static void applyExecEnvPolicy(final java.util.Map<String, String> env,
                                    final boolean htpEngine,
                                    final String htpEnvJson) {
+        // vc221r2: Q4_K coopmat-dp4a kernels compute garbage on Adreno 830 (S25
+        // GPU) — every Q4_K layer on OpenCL yields constant-token output. S25
+        // standalone A/B (1209, /data/local/tmp direct llama-server):
+        // COOPK_DP4A=0 → correct AND faster (2B: 33.3 vs 24.1 t/s gen, prefill
+        // +57%; 4B gen on par). Env injection covers all profiles; OpenCL is
+        // only consumed by the GPU engine, NPU/CPU untouched.
+        env.put("GGML_OPENCL_COOPK_DP4A", "0");
         if (!htpEngine) {
             env.put("GGML_HEXAGON_DEVICES", "none");
             env.put("GGML_HEXAGON_ARCH", "79");
