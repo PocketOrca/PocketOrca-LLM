@@ -44,9 +44,13 @@ final class JniServer {
         // uses-native-library) and hits the real Adreno driver. Before the
         // patch it resolved to the packaged stub -> platform IDs unavailable
         // -> silent CPU fallback (v1.2.3 "GPU 假可用").
+        // vc248: cpu/opencl/hexagon 改 liblxgg 前缀（bmoe-server 扫描隔离，见
+        // rename-libs-vc248.sh）——文件名与 soname 同步改写，JNI 名随之
+        // （System.loadLibrary(X) 查找 lib<X>.so，故 X=lxgg-cpu → liblxgg-cpu.so；
+        //  vc258 修正：vc248-257 曾写成 llxggml-* 无 lib 前缀，JNI 必 UnsatisfiedLinkError）。
         System.loadLibrary("ggml-base");
-        System.loadLibrary("ggml-cpu");
-        System.loadLibrary("ggml-opencl");
+        System.loadLibrary("lxgg-cpu");
+        System.loadLibrary("lxgg-opencl");
         System.loadLibrary("ggml");
         System.loadLibrary("llama");
         System.loadLibrary("mtmd");

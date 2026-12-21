@@ -707,6 +707,20 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
           <div id="moeImportBar" style="display:none; height:6px; border-radius:3px; background:var(--surface2); border:1px solid var(--border); overflow:hidden; margin-top:6px"><div id="moeImportFill" style="height:100%; width:0%; background:var(--primary-hi); transition:width .3s"></div></div>
           <div id="moeImportName" style="display:none"></div>
         </div>
+          <div class="srow" id="rowLiteRtBk" style="display:none; flex-direction:column; align-items:stretch; gap:6px;">
+            <div class="seg" id="liteRtBkSeg" style="width:100%;">
+              <button data-lbk="gpu" class="active">GPU</button>
+              <button data-lbk="cpu">CPU</button>
+            </div>
+          </div>
+          <div class="srow" style="flex-direction:column; align-items:stretch; gap:6px; margin-top:8px;">
+            <div class="plabel"><div><span data-i18n="引擎后端">引擎后端</span></div></div>
+            <div class="seg" id="engineBkSeg" style="width:100%;">
+              <button data-bk="llamacpp" class="active">llama.cpp</button>
+              <button data-bk="moe">MOE</button>
+              <button data-bk="litert">LiteRT</button>
+            </div>
+          </div>
       </div>
 
 
@@ -717,12 +731,12 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
           <div class="prow stack" id="rowCtx">
             <div class="plabel" style="padding:5px 0"><div><span data-i18n="上下文">上下文</span></div></div>
             <div class="seg" id="ctxSeg">
-              <button data-ctx="2048">2K</button>
-              <button data-ctx="4096">4K</button>
               <button data-ctx="8192" class="active">8K</button>
               <button data-ctx="16384">16K</button>
               <button data-ctx="32768">32K</button>
               <button data-ctx="65536">64K</button>
+              <button data-ctx="131072">128K</button>
+              <button data-ctx="262144">256K</button>
             </div>
             <div class="phint" id="ctxWarn" style="display:none"></div>
           </div>
@@ -795,7 +809,7 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
       </div>
 
       <button id="btnMain" onclick="onMainButton()" data-i18n="启动服务">启动服务</button>
-      <div id="verLine">1.5.5 · llama.cpp (MIT)</div>
+      <div id="verLine">1.5.6 · llama.cpp (MIT)</div>
     </div>
 
     <!-- ================= CLI PAGE ================= -->
@@ -938,10 +952,6 @@ body.light #header h1, body.light .w-card b { color: #10151f; }
             <button data-th="dark" class="active" data-i18n="黑夜">黑夜</button>
             <button data-th="auto" data-i18n="跟随">跟随</button>
           </div>
-        </div>
-        <div class="srow">
-          <div class="plabel"><div><span data-i18n="启用MOE服务">启用MOE服务</span><div class="phint" data-i18n="开启后才检测 GGUF 是否为 MoE 模型；默认关闭">开启后才检测 GGUF 是否为 MoE 模型；默认关闭</div></div></div>
-          <label class="switch"><input type="checkbox" id="moeSvcOn"><span class="knob"></span></label>
         </div>
         <div class="card" id="setEndpointCard" style="display:none">
         <div class="card-title" data-i18n-t="服务端点"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>服务端点</div>

@@ -46,6 +46,10 @@
              classloader namespace unless declared here. Required by the ocl/cpu
              profiles (JNI in-process loads libOpenCL.so via the sphal channel). -->
         <uses-native-library android:name="libOpenCL.so" android:required="false"/>
+        <!-- vc261: LiteRT-LM JNI so 的 NEEDED 闭包会查 libvndksupport.so（vendor 加载
+             支撑库），缺声明时 Android 15+ 对 app 直接 dlopen 该库会拒。required=false
+             与 libOpenCL 同款：无此库的设备降级走 CPU/GPU，不拦安装。 -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false"/>
 
         <!-- vc182: Shizuku V3 客户端标记。Shizuku app 据此主动把 binder 分发给本应用各进程，
              从而 :mcp 独立进程也能跑 shell（pm grant / cmd notification allow_listener）。 -->

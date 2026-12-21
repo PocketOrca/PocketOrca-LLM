@@ -60,6 +60,9 @@ public class SpeechServer extends NanoHTTPD {
             if ("/v1/models".equals(uri)) return serveModels();
             if ("/admin/reload".equals(uri)) return serveReload(session);
             if ("/v1/audio/speech".equals(uri)) return serveSpeech(session);
+            if ("/v1/audio/stream".equals(uri)) return serveStreamStatus();               // vc257
+            if ("/v1/audio/stream/append".equals(uri)) return serveStreamAppend(session); // vc257
+            if ("/v1/audio/stream/stop".equals(uri)) return serveStreamStop(session);     // vc257
             if ("/v1/audio/transcriptions".equals(uri)) {
                 return err(Response.Status.NOT_IMPLEMENTED,
                         "ASR 在 vc167 的 :8085 提供（本端口只做 TTS）", "not_implemented");
@@ -116,10 +119,49 @@ public class SpeechServer extends NanoHTTPD {
         if (!local) {
             return err(Response.Status.FORBIDDEN, "admin 仅本机可调", "forbidden");
         }
+        SpeechStreamPlayer.stop();   // vc257: 换模型/重载前先打断流式播报（引擎将释放）
         SpeechTts.shutdown();
         return nano(Response.Status.OK, "application/json",
                 "{\"ok\":true,\"reloaded\":true,\"active\":\""
                         + esc(SpeechConfig.activeName(ctx, SpeechConfig.KIND_TTS)) + "\"}");
+    }
+
+    // ===================== /v1/audio/stream（vc257: 连续 PCM 流式播报） =====================
+
+    /** GET /v1/audio/stream → 播放状态（playing/queued/seg/first_audio_ms）。 */
+    private Response serveStreamStatus() {
+        return nano(Response.Status.OK, "application/json", SpeechStreamPlayer.statusJson());
+    }
+
+    /** POST /v1/audio/stream/append {input|text, epoch, voice|sid, speed} → 立即入队返回。 */
+    private Response serveStreamAppend(IHTTPSession session) throws Exception {
+        JSONObject b = Method.POST.equals(session.getMethod()) ? body(session) : new JSONObject();
+        String text = b.optString("input", b.optString("text", ""));
+        long epoch = b.optLong("epoch", 0L);
+        float speed = (float) b.optDouble("speed", 1.0d);
+        String v = b.optString("voice", "");
+        if (v.length() == 0) v = b.optString("sid", "");
+        int[] out = parseVoice(v);
+        if (out[0] == -2) return err(Response.Status.BAD_REQUEST,
+                "voice 只接受 \"default\" 或 0..N-1 的数字", "invalid_voice");
+        if (text.trim().length() == 0) {
+            return err(Response.Status.BAD_REQUEST, "input/text 必填", "invalid_request");
+        }
+        if (text.length() > MAX_TEXT) text = text.substring(0, MAX_TEXT);
+        return nano(Response.Status.OK, "application/json",
+                SpeechStreamPlayer.append(ctx, epoch, text, out[0], speed));
+    }
+
+    /** POST /v1/audio/stream/stop → 打断（≤300ms）。 */
+    private Response serveStreamStop(IHTTPSession session) {
+        String remote = session.getHeaders() == null ? null
+                : session.getHeaders().get("remote-addr");
+        boolean local = remote == null || "127.0.0.1".equals(remote) || "::1".equals(remote);
+        if (!local) {
+            return err(Response.Status.FORBIDDEN, "stop 仅本机可调", "forbidden");
+        }
+        SpeechStreamPlayer.stop();
+        return nano(Response.Status.OK, "application/json", "{\"ok\":true,\"stopped\":true}");
     }
 
     // ===================== /v1/audio/speech =====================

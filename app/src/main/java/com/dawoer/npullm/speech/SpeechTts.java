@@ -60,10 +60,12 @@ public final class SpeechTts {
         return sampleRate;
     }
 
-    /** 引擎空转回收：5 分钟无请求 release（省内存，下次自动重载）。 */
+    /** 引擎空转回收：15 分钟无请求 release（vc256 放宽，省内存 vs 冷加载权衡）。 */
     public static void tick() {
         synchronized (LOCK) {
-            if (tts != null && System.currentTimeMillis() - lastUsedMs > 5L * 60 * 1000) {
+            // vc256: 空闲释放 5min→15min——melo 冷加载 2-3s 是"首字等 5s"的一部分，
+            // 放宽窗口减少播报中途/再次播报的引擎重载。
+            if (tts != null && System.currentTimeMillis() - lastUsedMs > 15L * 60 * 1000) {
                 releaseLocked();
             }
         }
@@ -130,6 +132,89 @@ public final class SpeechTts {
             File wav = new File(outDir, "tts-" + System.currentTimeMillis() + ".wav");
             writeWav(wav, audio.getSamples(), audio.getSampleRate());
             return wav.getPath();
+        }
+    }
+
+    /**
+     * vc257 (WP4-B): 流式合成——generateWithCallback 边生成边回调吐 PCM 块。
+     * 返回采样率（回调前先定 AudioTrack 参数）。可中断：sink.abort 置位 →
+     * 回调返 1 → sherpa 停止生成。锁纪律同 synthesize（引擎非线程安全）。
+     */
+    public interface PcmSink {
+        void onChunk(float[] samples);
+        void onSegmentEnd();
+    }
+
+    /**
+     * vc275: sherpa 回调返回值语义——上游 sherpa-onnx v1.12.15 offline-tts.h L68-69 原文：
+     *   "If the callback returns 0, then it stops generating;
+     *    if the callback returns 1, then it keeps generating"
+     * vc257 写反成 0=继续/1=停止 → TtsConfigFactory 设 maxNumSentences=1，每段按小句分批，
+     * 第一批回调返回 0 直接停 → 每段只合成第一小句（听感「每段只念开头几个字就跳下一段」）。
+     * 这解释了实测 frames/字数严重不符（57 字→0.54s，无逗号的 10 字句→1.64s 完整）。
+     */
+    public static int streamCallbackReturn(boolean abort) {
+        return abort ? 0 : 1;
+    }
+
+    /** sherpa 回调宿主。d8 硬约束：named static class（匿名类炸 dex）。 */
+    public static final class StreamCb implements kotlin.jvm.functions.Function1<float[], Integer> {
+        private final PcmSink sink;
+        private final java.util.concurrent.atomic.AtomicBoolean abort;
+        public StreamCb(PcmSink sink, java.util.concurrent.atomic.AtomicBoolean abort) {
+            this.sink = sink;
+            this.abort = abort;
+        }
+        @Override public Integer invoke(float[] samples) {
+            if (abort.get()) return streamCallbackReturn(true);   // 0 = 停止生成
+            if (samples == null || samples.length == 0) return streamCallbackReturn(false);
+            sink.onChunk(samples);
+            return streamCallbackReturn(false);                   // 1 = 继续生成下一批
+        }
+    }
+
+    /** 确保引擎已加载，返回采样率（AudioTrack 建轨前必须知道）。须在 LOCK 内。 */
+    public static int streamPrepare(Context c) throws Exception {
+        synchronized (LOCK) {
+            File dir = modelDir(c);
+            if (dir == null) throw new Exception("还没有可用模型（先在语音页导入模型包）");
+            if (!ModelManifest.ready(dir, SpeechConfig.KIND_TTS)) {
+                throw new Exception("模型文件不齐：见语音页模型清单");
+            }
+            ensureLoaded(dir);
+            int sr = sampleRate > 0 ? sampleRate : 22050;
+            return sr;
+        }
+    }
+
+    /** 单段流式合成。整段生成期间持 LOCK（回调在 sherpa 原生线程里吐块）。 */
+    public static void streamSynthesize(Context c, String text, int sid, float speed,
+            PcmSink sink, java.util.concurrent.atomic.AtomicBoolean abort) throws Exception {
+        String t = text == null ? "" : text.trim();
+        if (t.length() == 0) throw new Exception("文本为空");
+        if (t.length() > 1000) t = t.substring(0, 1000);
+        if (speed < 0.5f || speed > 2.0f) speed = 1.0f;
+        synchronized (LOCK) {
+            File dir = modelDir(c);
+            if (dir == null) throw new Exception("还没有可用模型（先在语音页导入模型包）");
+            ensureLoaded(dir);
+            int n = speakers > 0 ? speakers : 1;
+            int use = sid < 0 ? SpeechConfig.ttsSid() : sid;
+            if (use < 0 || use >= n) use = 0;
+            SpeechConfig.setTtsSid(use);
+            lastUsedMs = System.currentTimeMillis();
+            long _t0 = System.currentTimeMillis();
+            try {
+                tts.generateWithCallback(t, use, speed, new StreamCb(sink, abort));
+            } finally {
+                sink.onSegmentEnd();
+                try {
+                    android.util.Log.i("PoTts", "stream ms=" + (System.currentTimeMillis() - _t0)
+                            + " len=" + t.length()
+                            + " head=" + t.substring(0, Math.min(8, t.length()))
+                            + " aborted=" + abort.get());
+                } catch (Throwable ignore) {}
+            }
         }
     }
 

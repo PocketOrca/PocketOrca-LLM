@@ -180,6 +180,9 @@ public class MainActivity extends Activity {
         ws.setBuiltInZoomControls(false);
         ws.setDisplayZoomControls(false);
         web.setWebViewClient(new WebViewClient());
+        // vc274: JS console.* → logcat（无 WebChromeClient 时 WebView 的 console.error 不进 logcat，
+        // vc273 的 "PoTts push fail" 留证等于隐身）。tag 仍用 PoTts，与 :tts 对账日志同一 grep。
+        web.setWebChromeClient(new PoWebChrome());
         bridge = new Bridge(this);
         web.addJavascriptInterface(bridge, "AndroidBridge");
         web.loadUrl("file:///android_asset/index.html");
@@ -379,6 +382,8 @@ public class MainActivity extends Activity {
         for (File f : fs) {
             if (f.isDirectory()) dirs.add(f);
             else if (f.getName().toLowerCase(Locale.US).endsWith(".gguf")) ggufs.add(f);
+            // vc262: LiteRT 模型与 GGUF 并列展示；选中后由 LlamaServerManager 按扩展名路由
+            else if (f.getName().toLowerCase(Locale.US).endsWith(".litertlm")) ggufs.add(f);
         }
         Collections.sort(dirs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
         Collections.sort(ggufs, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
@@ -813,6 +818,32 @@ public class MainActivity extends Activity {
             if (a == null) return;
             String json = a.httpSpeechSynth(text, sid);
             a.evalJs("window.onSpeechSynth && window.onSpeechSynth(" + jq(json) + ")");
+        }
+    }
+
+    /** vc257: 流式播报 worker——append/stop 走后台线程，结果回 window.onSpeechStream(json)。 */
+    /** vc260: 流式 TTS 桥调用串行执行器（append/stop 保序，单线程）。 */
+    static final java.util.concurrent.ExecutorService STREAM_SER =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** vc273: :tts 探活成功时刻（毫秒）——2s 内不重复 400ms 探活。 */
+    volatile long streamHealthOkAt = 0L;
+
+    static final class SpeechStreamTask implements Runnable {
+        private final java.lang.ref.WeakReference<MainActivity> owner;
+        private final String epoch;
+        private final String text;   // null = stop
+        private final boolean append;
+        SpeechStreamTask(MainActivity a, String ep, String t, boolean ap) {
+            this.owner = new java.lang.ref.WeakReference<MainActivity>(a);
+            this.epoch = ep;
+            this.text = t;
+            this.append = ap;
+        }
+        @Override public void run() {
+            MainActivity a = owner.get();
+            if (a == null) return;
+            String json = append ? a.httpSpeechStreamAppend(epoch, text) : a.httpSpeechStreamStop();
+            a.evalJs("window.onSpeechStream && window.onSpeechStream(" + jq(json) + ")");
         }
     }
 
@@ -1317,6 +1348,66 @@ public class MainActivity extends Activity {
         try { Thread.sleep(ms); } catch (Throwable ignore) {}
     }
 
+    /** vc257: 流式播报——段文本 append 进 :tts 连续 PCM 队列（立即返回，合成+播放都在 :tts）。 */
+    String httpSpeechStreamAppend(String epoch, String text) {
+        try {
+            int port = SpeechConfig.port(SpeechConfig.KIND_TTS);
+            String key = SpeechConfig.ensureGateKey(SpeechConfig.KIND_TTS);
+            // vc273: 探活结果缓存 2s——每段都探活的话，:tts 合成忙时 400ms 超时
+            // 会触发 sleepMs(1200)，STREAM_SER 单线程被占 1.6s，后续段全部积压滞后
+            long now = System.currentTimeMillis();
+            if (now - streamHealthOkAt > 2000L) {
+                if (httpGet(port, "/health", 400) == null) {
+                    SpeechForegroundService.start(this);
+                    sleepMs(1200);
+                    // vc273: 拉起后记下本次时间，不再让下一段重试 400ms 探活
+                    streamHealthOkAt = now;
+                } else {
+                    streamHealthOkAt = System.currentTimeMillis();
+                }
+            }
+        JSONObject b = new JSONObject();
+        b.put("input", text);
+        b.put("epoch", Long.parseLong(epoch.trim()));
+        // vc273: append 超时 2000→8000。append 是纯入队（正常 <10ms），旧 2s 在
+        // :tts 忙时偶发超时 → 该段被 JS 静默丢弃 = 朗读「跳到下一段」的丢段护栏。
+        String r = httpPostJson(port, "/v1/audio/stream/append", asciiEscapeJson(b.toString()), key, 8000);
+        if (r == null || r.indexOf("\"error\"") >= 0) {
+            android.util.Log.w("PoTts", "stream append http fail: "
+                    + (r == null ? "null" : r));
+        } else {
+            streamHealthOkAt = System.currentTimeMillis();
+        }
+        return r;
+        } catch (Throwable t) {
+            android.util.Log.w("PoTts", "stream append http exc: " + t);
+            return "{\"http\":0,\"body\":\"\",\"error\":" + jq(speechErrMsg(t)) + "}";
+        }
+    }
+
+    /** vc257: 打断流式播报（≤300ms 目标）。 */
+    String httpSpeechStreamStop() {
+        try {
+            int port = SpeechConfig.port(SpeechConfig.KIND_TTS);
+            String key = SpeechConfig.ensureGateKey(SpeechConfig.KIND_TTS);
+            return httpPostJson(port, "/v1/audio/stream/stop", "{}", key, 2000);
+        } catch (Throwable t) {
+            return "{\"http\":0,\"body\":\"\",\"error\":" + jq(speechErrMsg(t)) + "}";
+        }
+    }
+
+    /** vc257: 流式播报状态（GET，key 走 query；失败返回 playing=false 不谎报）。 */
+    String httpSpeechStreamStatus() {
+        try {
+            int port = SpeechConfig.port(SpeechConfig.KIND_TTS);
+            String key = SpeechConfig.ensureGateKey(SpeechConfig.KIND_TTS);
+            String r = httpGet(port, "/v1/audio/stream?key=" + key, 500);
+            return r == null ? "{\"playing\":false,\"queued\":0,\"unreachable\":true}" : r;
+        } catch (Throwable t) {
+            return "{\"playing\":false,\"queued\":0,\"unreachable\":true}";
+        }
+    }
+
     /** 合成：服务没起就先拉起（页面自测友好），然后 POST 拿 wav 路径。 */
     String httpSpeechSynth(String text, String sid) {
         try {
@@ -1335,7 +1426,10 @@ public class MainActivity extends Activity {
             if (s.length() > 0 && !"default".equals(s)) b.put("voice", s);
             // vc170: NanoHTTPD 缺省按 ISO-8859-1 解码 body，中文变 U+FFFD → sherpa 全 OOV。
             // 非 ASCII 全部转反斜杠-u-4位十六进制，body 纯 ASCII，任何解码都不坏。
-            return httpPostJson(port, "/v1/audio/speech", asciiEscapeJson(b.toString()), key, 90000);
+            // vc256: vc243 动态超时移植——melo fp32 手机 RTF>1，长段 90s 必撞
+            // SocketTimeoutException；改 max(120s, 字数×2s)。
+            int ttsTimeoutMs = Math.max(120000, text.length() * 2000);
+            return httpPostJson(port, "/v1/audio/speech", asciiEscapeJson(b.toString()), key, ttsTimeoutMs);
         } catch (Throwable t) {
             // vc172: 合成/识别异常文案人话化，不再裸吐 java.xxx 类名。
             return "{\"http\":0,\"body\":\"\",\"error\":" + jq(speechErrMsg(t)) + "}";
@@ -1680,6 +1774,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** vc274: WebView JS console 转发到 logcat（named static，d8 零匿名类约束）。 */
+    static final class PoWebChrome extends android.webkit.WebChromeClient {
+        @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+            try {
+                android.util.Log.i("PoTts", "js console [" + m.messageLevel() + "] " + m.message()
+                        + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+            } catch (Throwable ignore) {}
+            return true;
+        }
+    }
+
     static final class Bridge {
         private final java.lang.ref.WeakReference<MainActivity> act;
         Bridge(MainActivity a) { act = new java.lang.ref.WeakReference<>(a); }
@@ -1702,6 +1807,13 @@ public class MainActivity extends Activity {
         public String moeProbe(final String modelPath) {
             GgufProbe.Result r = GgufProbe.probe(new File(modelPath == null ? "" : modelPath));
             return "{\"ok\":" + r.parsed + ",\"moe\":" + r.moe + "}";
+        }
+
+        /** vc264: GGUF 头探 <arch>.context_length，供上下文警告（超训练长度 / 大上下文提示）。 */
+        @JavascriptInterface
+        public String ctxProbe(final String modelPath) {
+            GgufProbe.Result r = GgufProbe.probe(new File(modelPath == null ? "" : modelPath));
+            return "{\"ok\":" + r.parsed + ",\"nCtx\":" + r.nCtx + "}";
         }
 
         /** Last selected model as JSON ("" if none) — restores the card after app restart.
@@ -1754,6 +1866,23 @@ public class MainActivity extends Activity {
                 ServerService.start(a.getApplicationContext());
             }, "bridge-start").start();
             return "{\"ok\":true}";
+        }
+
+        /** vc269: LiteRT 后端选择持久化（filesDir/litert_backend.txt；非法值归一 gpu）。 */
+        @JavascriptInterface
+        public String liteRtBackendSet(final String kind) {
+            MainActivity a = act.get();
+            if (a == null) return "{\"ok\":false}";
+            String k = LiteRtEngine.normalizeBackendKind(kind);
+            try {
+                java.io.File f = LiteRtEngine.backendFile(a.getFilesDir());
+                java.io.FileWriter w = new java.io.FileWriter(f, false);
+                w.write(k);
+                w.close();
+                return "{\"ok\":true,\"kind\":\"" + k + "\"}";
+            } catch (Throwable t) {
+                return "{\"ok\":false}";
+            }
         }
 
         @JavascriptInterface
@@ -3057,6 +3186,34 @@ public class MainActivity extends Activity {
         public String speechStop() {
             SpeechPlayer.stop();
             return "";
+        }
+
+        /** vc257: 段文本追加进 :tts 连续 PCM 流式播报（立即返回，结果看 speechStreamStatus）。 */
+        @JavascriptInterface
+        public String speechStreamAppend(final String epoch, final String text) {
+            MainActivity a = act.get();
+            if (a == null) return "{\"http\":0,\"error\":\"未初始化\"}";
+            // 桥线程直发（httpSpeechSynth 同款教训：禁 runOnUiThread）
+            // vc260: 单线程串行队列——每段各起线程并发 POST 会乱序抵达（段序错乱/听感丢段）
+            STREAM_SER.execute(new SpeechStreamTask(a, String.valueOf(epoch), String.valueOf(text), true));
+            return "ok";
+        }
+
+        @JavascriptInterface
+        public String speechStreamStop() {
+            MainActivity a = act.get();
+            if (a == null) return "{\"http\":0,\"error\":\"未初始化\"}";
+            // vc260: stop 也必须走同一串行队列（否则 stop 可能晚于其后 append 执行，误杀新播报）
+            STREAM_SER.execute(new SpeechStreamTask(a, "0", null, false));
+            return "ok";
+        }
+
+        /** vc257: 轮询流式播报状态（GET 500ms，同步返回 JSON 串）。 */
+        @JavascriptInterface
+        public String speechStreamStatus() {
+            MainActivity a = act.get();
+            if (a == null) return "{\"playing\":false,\"queued\":0,\"unreachable\":true}";
+            return a.httpSpeechStreamStatus();
         }
 
         /** 页内录音开始（无权限时先弹授权）。 */

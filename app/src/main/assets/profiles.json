@@ -18,7 +18,7 @@
     "ocl": {
       "name": "OpenCL (Adreno GPU)",
       "binary": "libllamaocl.so",
-      "args": "--load-mode none -m {MODEL} --ctx-size 8192 -fa on --cache-reuse 256 -ctk q8_0 -ctv q8_0 -ngl 99",
+      "args": "--load-mode none -m {MODEL} --ctx-size 8192 -fa on --cache-reuse 256 -ctk q8_0 -ctv q8_0 -ngl 99 --no-mmproj-offload",
       "requires": []
     },
     "cpu": {

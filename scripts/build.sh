@@ -7,7 +7,10 @@ ROOT=/home/dawoer/npu-llm-apk
 APP=$ROOT/app/src/main
 BT=$HOME/llama-apk/sdk/bt34/android-14
 AJ=$HOME/llama-apk/sdk/android-36/android.jar
-JDK=$HOME/llama-apk/sdk/jdk21/bin
+JDK=$HOME/llama-apk/sdk/jdk-25.0.5.1+2/bin
+# vc262: javac 21 只读 class v65，而 litertlm classes.jar 是 v69（Java 25 字节码）
+# → 编译侧整体升 JDK25（--release 11 语义不变，仅读取上限放宽）；R8 9.6.3 与
+# JDK25 兼容（Google maven 工具链自身带 bundle）。
 # vc122: vendored pure-Java libs (search package: jsoup HTML extract, nanohttpd :8081)
 LIB=$ROOT/libs-vendored
 # vc104: d8 is a shell wrapper that execs `java` — on the VM java is not on
@@ -33,8 +36,8 @@ SRC=$HOME/npu-llm-apk/mtp16-stage
 #   JS 侧 _bmoeOn 由用户开关「启用MOE服务」控制（vc137 起不再构建期注入；
 #   localStorage npullmMoeSvc，默认关；关闭时不检测 GGUF 是否 MoE）。
 #   版本号 UI 全变体只显示 1.4.0，build 号仅留在 versionCode/日志（用户要求）。
-VC=223
-VN=1.5.5
+VC=275
+VN=1.5.6
 VARIANT=${VARIANT:-std}
 # vc105: bmoe 闭包全变体打包（服务页 MoE 检测 + O_Direct 导入启动走 bmoe
 # --session 引擎；vc137 起由用户开关「启用MOE服务」控制，默认关）。
@@ -131,13 +134,50 @@ grep -q 'id="setEndpointCard" style="display:none"' $APP/assets/index.html || { 
 # "浏览选择 GGUF" never probes the GGUF header for a MoE architecture; the MoE engine
 # form stays hidden.  On => probe + form.  State lives in localStorage npullmMoeSvc.
 python3 $ROOT/patch-vc137.py
-grep -q 'id="moeSvcOn"' $APP/assets/index.html || { echo VC137_HTML_SWITCH_MISSING; exit 1; }
+# vc254: the old switch was replaced by the engine backend selector
+# (#engineBkSeg: llama.cpp / MOE / LiteRT placeholder, default llama.cpp).
+grep -q 'id="engineBkSeg"' $APP/assets/index.html || { echo VC254_HTML_SEG_MISSING; exit 1; }
 grep -q '"启用MOE服务":"Enable MoE service"' $APP/assets/app.js || { echo VC137_I18N_EN_MISSING; exit 1; }
 grep -q '"启用MOE服务":"啟用MOE服務"' $APP/assets/app.js || { echo VC137_I18N_TW_MISSING; exit 1; }
 grep -q "npullmMoeSvc" $APP/assets/app.js || { echo VC137_JS_KEY_MISSING; exit 1; }
 grep -q "function moeSvcSet(" $APP/assets/app.js || { echo VC137_JS_SETTER_MISSING; exit 1; }
 grep -q "function moeProbe(){if(!_bmoeOn){" $APP/assets/app.js || { echo VC137_JS_PROBE_GATE_MISSING; exit 1; }
 ! grep -q "var _bmoeOn=true;" $APP/assets/app.js || { echo VC137_JS_DEFAULT_ON_REMAINS; exit 1; }
+# vc254: engine backend selector (llama.cpp / MOE / LiteRT placeholder) replaces
+# the vc137 switch.  _bmoeOn is derived from the backend choice; legacy
+# npullmMoeSvc is migrated read-only.  LiteRT only toasts and never switches.
+python3 $ROOT/patch-vc254-js.py
+grep -q 'npullmEngineBackend' $APP/assets/app.js || { echo VC254_BK_STORE_MISSING; exit 1; }
+grep -q '"litert"===' $APP/assets/app.js || { echo VC254_LITERT_PLACEHOLDER_MISSING; exit 1; }
+grep -q 'function engineBkRender' $APP/assets/app.js || { echo VC254_RENDER_MISSING; exit 1; }
+grep -q 'id="engineBkSeg"' $APP/assets/index.html || { echo VC254_HTML_SEG_MISSING; exit 1; }
+grep -q '"引擎后端":"Engine backend"' $APP/assets/app.js || { echo VC254_I18N_EN_MISSING; exit 1; }
+grep -q '"引擎后端":"引擎後端"' $APP/assets/app.js || { echo VC254_I18N_TW_MISSING; exit 1; }
+# vc255: MOE 档只显示 moe UI，不做 GGUF 头检测（用户 1216 测报）。
+# llama.cpp 档行为零改动；bmoeList 名称匹配保留维持导入门禁。
+python3 $ROOT/patch-vc255-js.py
+grep -q 'window._moeIsMoe=!0,window._moeProbePath=null' $APP/assets/app.js || { echo VC255_PROBE_FORCED_MISSING; exit 1; }
+grep -q 's.style.display="block",g&&(g.style.display="none")' $APP/assets/app.js || { echo VC255_RENDER_UNCOND_MISSING; exit 1; }
+if grep -Fq 'bridge("moeProbe"' $APP/assets/app.js; then echo VC255_HEADER_SNIFF_REMAINS; exit 1; fi
+grep -q 'id="engineBkSeg" style="width:100%;"' $APP/assets/index.html || { echo VC255_HTML_SEG_FULLWIDTH_MISSING; exit 1; }
+grep -A1 'data-i18n="引擎后端">' $APP/assets/index.html | grep -q 'id="engineBkSeg" style="width:100%;"' || { echo VC255_HTML_SEG_STACKED_MISSING; exit 1; }
+grep -B1 'data-i18n="引擎后端">' $APP/assets/index.html | grep -q 'flex-direction:column' || { echo VC255_HTML_SEG_COLUMN_MISSING; exit 1; }
+# vc262: LiteRT 后端去占位 — moeSvcSet 接受 "litert"，.litertlm 模型路由进
+# LiteRtEngine（in-process）+ LiteRtServer（:8080 OpenAI 兼容壳）。
+# 链位：接 vc255 之后（锚 = vc254 链产物形态，vc255 不触 moeSvcSet/i18n 键）。
+python3 $ROOT/patch-vc262-js.py
+grep -Fq '_engineBk="moe"===bk?"moe":' $APP/assets/app.js || { echo VC262_SETTER_LITERT_MISSING; exit 1; }
+grep -Fq '"litert"===bk?"litert"' $APP/assets/app.js || { echo VC262_SETTER_LITERT_MAP_MISSING; exit 1; }
+! grep -Fq 'LiteRT 为占位' $APP/assets/app.js || { echo VC262_PLACEHOLDER_REMAINS_JS; exit 1; }
+! grep -Fq 'LiteRT 为占位' $APP/assets/index.html || { echo VC262_PLACEHOLDER_REMAINS_HTML; exit 1; }
+grep -Fq '选择推理引擎后端；LiteRT 使用 .litertlm 模型' $APP/assets/index.html && { echo VC271_SETTINGS_HINT_REMAINS; exit 1; }
+[ -f $APP/java/com/dawoer/npullm/LiteRtEngine.java ] || { echo VC262_ENGINE_MISSING; exit 1; }
+[ -f $APP/java/com/dawoer/npullm/LiteRtServer.java ] || { echo VC262_SERVER_MISSING; exit 1; }
+grep -Fq 'endsWith(".litertlm")' $APP/java/com/dawoer/npullm/LlamaServerManager.java || { echo VC262_ROUTE_MISSING; exit 1; }
+grep -Fq 'endsWith(".litertlm")' $APP/java/com/dawoer/npullm/MainActivity.java || { echo VC262_PICKER_MISSING; exit 1; }
+grep -Fq '"engine", ENGINE_TAG' $APP/java/com/dawoer/npullm/LiteRtServer.java || { echo VC262_HEALTH_ENGINE_MISSING; exit 1; }
+grep -Fq 'static String nextDelta' $APP/java/com/dawoer/npullm/LiteRtEngine.java || { echo VC262_DELTA_FN_MISSING; exit 1; }
+grep -Fq 'static JSONObject parseChatBody' $APP/java/com/dawoer/npullm/LiteRtServer.java || { echo VC262_PARSE_FN_MISSING; exit 1; }
 # vc138: search page UI pass 2 — the port row takes the service-page form (no 保存
 # button; saves on change, silent when unchanged), rows tightened, and the 测速
 # button inherits the retired save-button (dashed full-width) style.
@@ -414,6 +454,44 @@ if grep -q 'window._chatQNext' $APP/assets/app.js; then echo VC173_JS_OLD_NEXT_L
 grep -q 'ttsThreads()' app/src/main/java/com/dawoer/npullm/speech/TtsConfigFactory.java || { echo VC173_JAVA_THREADS_MISSING; exit 1; }
 grep -q 'o.put("input", text)' app/src/main/java/com/dawoer/npullm/speech/SpeechServer.java || { echo VC173_JAVA_META_INPUT_MISSING; exit 1; }
 grep -q 'Log.i("PoTts"' app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC173_JAVA_TTS_LOG_MISSING; exit 1; }
+# vc256 (WP4-A): TTS 播报连贯性第一批——分段合并加大 + 喂句阈值提高；
+# Java 侧 vc243 动态超时移植 + 引擎空闲释放 5min→15min。
+python3 $ROOT/patch-vc256-js.py
+grep -q 'var FIRST=24,NEXT=90;' $APP/assets/app.js || { echo VC256_SEG_CAP_MISSING; exit 1; }
+grep -q 'if(cut>=24){head=buf.slice(0,cut+1);' $APP/assets/app.js || { echo VC256_FEED_THRESHOLD_MISSING; exit 1; }
+grep -q 'buf.length>=90){head=buf.slice(0,90);' $APP/assets/app.js || { echo VC256_FEED_HARDCUT_MISSING; exit 1; }
+grep -q 'ttsTimeoutMs = Math.max(120000, text.length() \* 2000);' app/src/main/java/com/dawoer/npullm/MainActivity.java || { echo VC256_TTS_TIMEOUT_MISSING; exit 1; }
+grep -q '15L \* 60 \* 1000' app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC256_TTS_IDLE15_MISSING; exit 1; }
+! grep -q 'asciiEscapeJson(b.toString()), key, 90000' app/src/main/java/com/dawoer/npullm/MainActivity.java || { echo VC256_TTS_90S_REMAINS; exit 1; }
+# vc257 (WP4-B): TTS 治本——:tts 进程内 AudioTrack 连续 PCM 流式播报。
+# JS 改 append/status/stop 单通道（epoch 代次防竞态）；Java 新 SpeechStreamPlayer
+# （generateWithCallback 流式 + 段首尾静音裁剪/淡入淡出，可中断 ≤300ms）。
+python3 $ROOT/patch-vc257-js.py
+grep -q 'bridge("speechStreamAppend",String(window._cvEpoch)' $APP/assets/app.js || { echo VC257_JS_APPEND_MISSING; exit 1; }
+grep -q 'bridge("speechStreamStatus")' $APP/assets/app.js || { echo VC257_JS_STATUS_MISSING; exit 1; }
+grep -q 'bridge("speechStreamStop")' $APP/assets/app.js || { echo VC257_JS_STOP_MISSING; exit 1; }
+grep -q 'window._cvPoll=function' $APP/assets/app.js || { echo VC257_JS_POLL_MISSING; exit 1; }
+grep -q 'public static String append(Context c, long epoch' app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC257_EPOCH_APPEND_MISSING; exit 1; }
+grep -q 'generateWithCallback' app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC257_STREAM_SYNTH_MISSING; exit 1; }
+grep -q 'static final class StreamCb implements kotlin.jvm.functions.Function1' app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC257_STREAM_CB_NAMED_MISSING; exit 1; }
+grep -q 'class SpeechStreamPlayer' app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC257_PLAYER_MISSING; exit 1; }
+if grep -Eq 'new (kotlin\.jvm\.functions\.)?Function1' app/src/main/java/com/dawoer/npullm/speech/*.java; then echo VC257_ANON_CB_FORBIDDEN; exit 1; fi
+grep -q '"/v1/audio/stream/append"' app/src/main/java/com/dawoer/npullm/speech/SpeechServer.java || { echo VC257_SRV_APPEND_MISSING; exit 1; }
+grep -q '"/v1/audio/stream/stop"' app/src/main/java/com/dawoer/npullm/speech/SpeechServer.java || { echo VC257_SRV_STOP_MISSING; exit 1; }
+grep -q 'speechStreamAppend(final String epoch, final String text)' app/src/main/java/com/dawoer/npullm/MainActivity.java || { echo VC257_BRIDGE_EPOCH_MISSING; exit 1; }
+# vc259: bridge 参数个数必须与 Java @JavascriptInterface 签名一致（vc257 多传 "" 导致
+# WebView 反射找不到方法 → chat 页静默无声；TTS 服务页走 speechSynth 不受影响）
+if grep -Eq 'speechStreamAppend"[^)]*\),\"\"\)' $APP/assets/app.js; then echo VC259_BRIDGE_EXTRA_ARG; exit 1; fi
+if grep -Fq 'speechStreamAppend",String(window._cvEpoch),segs[si],"")' $APP/assets/app.js || \
+   grep -Fq 'speechStreamAppend",String(window._cvEpoch),seg,"")' $APP/assets/app.js; then
+  echo VC259_BRIDGE_EXTRA_ARG_LITERAL; exit 1; fi
+# vc260: 流式播报保序+不丢段（桥调用串行队列 / worker 轨道私有 / 退场判定入 LOCK）
+grep -q 'STREAM_SER =' app/src/main/java/com/dawoer/npullm/MainActivity.java || { echo VC260_SER_EXEC_MISSING; exit 1; }
+if grep -Fq 'new Thread(new SpeechStreamTask(' app/src/main/java/com/dawoer/npullm/MainActivity.java; then echo VC260_THREAD_PER_APPEND_REGRESSED; exit 1; fi
+grep -q 'private AudioTrack tr;' app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC260_PER_WORKER_TRACK_MISSING; exit 1; }
+if grep -q 'private static AudioTrack track;' app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java; then echo VC260_STATIC_TRACK_REGRESSED; exit 1; fi
+grep -q 'if (!pend.isEmpty()) {' app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC260_EXIT_LOCK_CHECK_MISSING; exit 1; }
+grep -q 'var pending=!!window._chatStreamOn' $APP/assets/app.js || { echo VC260_POLL_PENDING_MISSING; exit 1; }
 # vc175: 服务端 charset 兜底 + ASR 音频魔数门
 grep -q 'charset=UTF-8' app/src/main/java/com/dawoer/npullm/speech/SpeechServer.java || { echo VC175_TTS_CHARSET_MISSING; exit 1; }
 grep -q 'charset=UTF-8' app/src/main/java/com/dawoer/npullm/speech/SpeechAsrServer.java || { echo VC175_ASR_CHARSET_MISSING; exit 1; }
@@ -506,12 +584,92 @@ python3 $ROOT/patch-vc219.py $APP/assets/app.js
 python3 $ROOT/apply-vc220-html.py $APP/assets/index.html
 python3 $ROOT/patch-vc220.py $APP/assets/app.js
 
+# vc264: 上下文档位改版（删 2K/4K，加 128K/256K，默认 8K）+ 迁移白名单 + ctxWarn + LiteRT ctx
+python3 $ROOT/apply-vc264-html.py $APP/assets/index.html
+python3 $ROOT/patch-vc264.py $APP/assets/app.js
+grep -Fq 'data-ctx="262144">256K<' $APP/assets/index.html || { echo VC264_HTML_256K_MISSING; exit 1; }
+grep -Fq 'data-ctx="131072">128K<' $APP/assets/index.html || { echo VC264_HTML_128K_MISSING; exit 1; }
+! grep -q 'data-ctx="2048"' $APP/assets/index.html || { echo VC264_HTML_2K_REMAINS; exit 1; }
+! grep -q 'data-ctx="4096"' $APP/assets/index.html || { echo VC264_HTML_4K_REMAINS; exit 1; }
+grep -Fq 'data-ctx="8192" class="active"' $APP/assets/index.html || { echo VC264_HTML_DEFAULT8K_MISSING; exit 1; }
+grep -Fq '[8192,16384,32768,65536,131072,262144].some' $APP/assets/app.js || { echo VC264_JS_CTX_WHITELIST_MISSING; exit 1; }
+grep -Fq 'function ctxWarnUpdate()' $APP/assets/app.js || { echo VC264_JS_CTXWARN_MISSING; exit 1; }
+! grep -Fq '65536===ctxSize&&"mtp"' $APP/assets/app.js || { echo VC264_JS_MTP_GUARD_REMAINS; exit 1; }
+grep -Fq 'public String ctxProbe(' $APP/java/com/dawoer/npullm/MainActivity.java || { echo VC264_BRIDGE_CTXPROBE_MISSING; exit 1; }
+grep -Fq '".context_length"' $APP/java/com/dawoer/npullm/GgufProbe.java || { echo VC264_GGUF_CONTEXT_LEN_MISSING; exit 1; }
+grep -Fq 'ctxSize > 0 ? Integer.valueOf(ctxSize) : null' $APP/java/com/dawoer/npullm/LiteRtEngine.java || { echo VC264_LITERT_MAXTOKENS_MISSING; exit 1; }
+grep -Fq 'new LiteRtBoot(this, modelPath, newPort, fKey, fThreads, ctxSize)' $APP/java/com/dawoer/npullm/LlamaServerManager.java || { echo VC264_LITERT_BOOT_CTX_MISSING; exit 1; }
+
+# ---- vc269: LiteRT 后端选择（GPU/NPU/CPU）—— C 批 GPU→NPU ----
+python3 $ROOT/apply-vc269-html.py $APP/assets/index.html
+python3 $ROOT/patch-vc269-js.py $APP/assets/app.js
+grep -Fq 'id="liteRtBkSeg"' $APP/assets/index.html || { echo VC269_HTML_SEG_MISSING; exit 1; }
+grep -Fq 'id="liteRtBkSeg"' $APP/assets/index.html || { echo VC269_HTML_SEG_MISSING2; exit 1; }
+grep -Fq 'localStorage.setItem("npullmLiteRtBackend"' $APP/assets/app.js || { echo VC269_JS_LS_MISSING; exit 1; }
+grep -Fq 'bridge("liteRtBackendSet",k)' $APP/assets/app.js || { echo VC269_JS_BRIDGE_MISSING; exit 1; }
+grep -o 'data-lbk' $APP/assets/app.js | wc -l | grep -q '^2$' || { echo VC269_JS_LBK_COUNT_WRONG; exit 1; }
+grep -Fq 'public String liteRtBackendSet(' $APP/java/com/dawoer/npullm/MainActivity.java || { echo VC269_BRIDGE_MISSING; exit 1; }
+grep -Fq 'public static String normalizeBackendKind(String kind)' $APP/java/com/dawoer/npullm/LiteRtEngine.java || { echo VC269_NORMALIZE_MISSING; exit 1; }
+grep -Fq 'new Backend.NPU(nativeLibDir == null ? "" : nativeLibDir)' $APP/java/com/dawoer/npullm/LiteRtEngine.java || { echo VC269_NPU_DIR_MISSING; exit 1; }
+
+# ---- vc270: NPU 档隐藏 + LiteRT 后端段搬推理服务页 + 引擎档位行 + 砍 ctxProbe ----
+python3 $ROOT/apply-vc270-html.py $APP/assets/index.html
+python3 $ROOT/patch-vc270-js.py $APP/assets/app.js
+grep -Fq 'id="rowLiteRtBk"' $APP/assets/index.html || { echo VC270_HTML_SEG_ROW_MISSING; exit 1; }
+grep -Fq 'data-lbk="npu"' $APP/assets/index.html && { echo VC270_HTML_SEG_NPU_REMAINS; exit 1; }
+grep -c 'data-lbk=' $APP/assets/index.html | grep -q '^2$' || { echo VC270_HTML_SEG_BTNS_WRONG; exit 1; }
+grep -Fq 'rowLiteRtBk' $APP/assets/app.js || { echo VC270_JS_SEG_TOGGLE_MISSING; exit 1; }
+
+# ---- vc271: 引擎后端三档搬引擎卡 + LiteRT 段并入引擎卡 + 撤档位行 ----
+python3 $ROOT/apply-vc271-html.py $APP/assets/index.html
+python3 $ROOT/patch-vc271-js.py $APP/assets/app.js
+grep -c 'id="engineBkSeg"' $APP/assets/index.html | grep -q '^1$' || { echo VC271_ENGBKSEG_COUNT_WRONG; exit 1; }
+grep -Fq 'id="svcInfEng"' $APP/assets/index.html && { echo VC271_HTML_ENG_ROW_REMAINS; exit 1; }
+grep -Fq 'svcSetText("svcInfEng"' $APP/assets/app.js && { echo VC271_JS_ENG_ROW_REMAINS; exit 1; }
+grep -Fq 'data-i18n="LiteRT 后端"' $APP/assets/index.html && { echo VC271_LRT_LABEL_REMAINS; exit 1; }
+grep -Fq 'LiteRT 引擎的执行后端' $APP/assets/index.html && { echo VC271_LRT_HINT_REMAINS; exit 1; }
+grep -Fq '选择推理引擎后端；LiteRT 使用' $APP/assets/index.html && { echo VC271_SETTINGS_HINT_REMAINS; exit 1; }
+grep -Fq 'renderMoeEngine();if(!_bmoeOn)' $APP/assets/app.js || { echo VC271_BOOT_RENDER_MISSING; exit 1; }
+grep -Fq 'style.display=_lt?"":"none"' $APP/assets/app.js || { echo VC271_RENDER_LRT_MISSING; exit 1; }
+python3 $ROOT/check-page-structure.py $APP/assets/index.html || { echo VC271_PAGES_NOT_FLAT; exit 1; }
+
+# ---- vc272: 上下文行恒显示（litertlm 不再隐藏 rowCtx）----
+python3 $ROOT/patch-vc272-js.py $APP/assets/app.js
+# vc274: vc273 的 JS 半截补丁此前从未接入链（APK 里没有 PoTts push fail / error 判定）
+python3 $ROOT/patch-vc273-js.py $APP/assets/app.js
+grep -Fq 'PoTts push fail' $APP/assets/app.js || { echo VC273_JS_FAIL_LOG_MISSING; exit 1; }
+grep -Fq 'bridge:' $APP/assets/app.js || { echo VC273_JS_BRIDGE_MARK_MISSING; exit 1; }
+grep -Fq 'catch(err){sr=' $APP/assets/app.js || { echo VC273_JS_OLD_CATCH_REMAINS; exit 1; }
+grep -Fq 'setWebChromeClient(new PoWebChrome())' $APP/java/com/dawoer/npullm/MainActivity.java || { echo VC274_JS_CONSOLE_BRIDGE_MISSING; exit 1; }
+grep -Fq 'js console [' $APP/java/com/dawoer/npullm/MainActivity.java || { echo VC274_CONSOLE_LOG_MISSING; exit 1; }
+grep -Fq '"stream route=queue epoch="' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC274_ROUTE_LOG_MISSING; exit 1; }
+grep -Fq '"stream route=new epoch="' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC274_ROUTE2_LOG_MISSING; exit 1; }
+grep -Fq '"stream emit drop write="' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC274_EMIT_DROP_LOG_MISSING; exit 1; }
+grep -Fq '"stream emit drop track="' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC274_EMIT_DROP2_LOG_MISSING; exit 1; }
+grep -Fq '"stream play seg="' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC274_PLAY_LOG_MISSING; exit 1; }
+grep -Fq '"stream exit reason="' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC274_EXIT_LOG_MISSING; exit 1; }
+# vc275: sherpa 回调返回值语义（1=继续 0=停止）+ drain 停滞兜底
+grep -Fq 'return abort ? 0 : 1;' $APP/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC275_CB_SEMANTICS_MISSING; exit 1; }
+grep -Fq 'if (abort.get()) return streamCallbackReturn(true);' $APP/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC275_CB_ABORT_WIRING_MISSING; exit 1; }
+grep -Fq 'return streamCallbackReturn(false);                   // 1 = 继续生成下一批' $APP/java/com/dawoer/npullm/speech/SpeechTts.java || { echo VC275_CB_CONTINUE_WIRING_MISSING; exit 1; }
+grep -Fq '非 0 = 停止生成' $APP/java/com/dawoer/npullm/speech/SpeechTts.java && { echo VC275_OLD_CB_COMMENT_REMAINS; exit 1; }
+grep -Fq 'lastHeadMs != 0 && now - lastHeadMs > 400' $APP/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java || { echo VC275_DRAIN_STAGNANT_MISSING; exit 1; }
+grep -Fq 'rc.style.display=lit' $APP/assets/app.js && { echo VC272_CTX_HIDE_REMAINS; exit 1; }
+grep -Fq 'rowCtx' $APP/assets/app.js || { echo VC272_ROWCTX_MISSING; exit 1; }
+! grep -Fq 'setTimeout(ctxProbe,200)' $APP/assets/app.js || { echo VC270_JS_CTXPROBE_CALL_REMAINS; exit 1; }
+! grep -Fq 'bridge("ctxProbe"' $APP/assets/app.js || { echo VC270_JS_CTXPROBE_REMAINS; exit 1; }
+grep -Fq 'normalizeBackendKind' $APP/java/com/dawoer/npullm/LiteRtEngine.java || { echo VC270_NORMALIZE_MISSING; exit 1; }
+grep -Fq 'LiteRtEngine.readBackendKind(m.ctx.getFilesDir())' $APP/java/com/dawoer/npullm/LlamaServerManager.java || { echo VC269_BOOT_BACKEND_MISSING; exit 1; }
+grep -Fq 'nativeLibraryDir' $APP/java/com/dawoer/npullm/LlamaServerManager.java || { echo VC269_BOOT_NATIVEDIR_MISSING; exit 1; }
+! grep -Fq 'load(modelPath, "cpu", threads, ctxSize,' $APP/java/com/dawoer/npullm/LlamaServerManager.java || { echo VC269_CPU_HARDCODED_REMAINS; exit 1; }
+
+
 # ---- vc217 门禁 ----
 grep -Fq '失敗不消費，下輪補發。' $APP/assets/app.js || { echo VC217_JS_I18N_PATCH_MISSING; exit 1; }
 grep -Fq '"MCP service"' $APP/assets/app.js || { echo VC217_JS_MCP_SERVICE_EN_MISSING; exit 1; }
 grep -Fq '"Proactive push"' $APP/assets/app.js || { echo VC217_JS_PUSH_EN_MISSING; exit 1; }
 grep -Fq '"MCP 服務"' $APP/assets/app.js || { echo VC217_JS_MCP_SERVICE_TW_MISSING; exit 1; }
-grep -Fq '"vc223-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java || { echo VC217_PROTO_TAG_STALE; exit 1; }
+grep -Fq "\"vc$VC-mcp4\"" $APP/java/com/dawoer/npullm/mcp/McpServer.java || { echo VC217_PROTO_TAG_STALE; exit 1; }
 
 # ---- vc220 门禁：新对话自动起服（起不来不开段） + 清空待投递（pending+failed） ----
 grep -Fq 'vc220: 服务未运行先拉起' $APP/assets/app.js || { echo VC220_JS_SEGNEW_AUTOSTART_MISSING; exit 1; }
@@ -814,7 +972,7 @@ grep -q "APP_VER=\"$VN\"" $APP/assets/app.js || { echo APPVER_INJECT_FAILED; exi
 # rewrote the initializer to true and would silently re-enable MoE detection.
 # The bmoe runtime closure still ships in both variants (BMOE_FLAG above), so the
 # switch needs no rebuild to work.
-grep -q '_bmoeOn=!1' $APP/assets/app.js || { echo BMOE_DEFAULT_OFF_LOST; exit 1; }
+grep -q '_bmoeOn="moe"===_engineBk' $APP/assets/app.js || { echo BMOE_DEFAULT_OFF_LOST; exit 1; }
 grep -q "_bmoeOn=true;" $APP/assets/app.js && { echo BMOE_FORCED_ON_REMAINS; exit 1; }
 
 # ================= vc207：通知归档数据层门禁（DESIGN-vc207 §2 §3）=================
@@ -928,10 +1086,10 @@ if grep -Fq 'PROTO_TAG = "vc212-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer
 # vc221r3 门禁：GPU 档("ocl")是 in-process JNI，applyExecEnvPolicy 的 ProcessBuilder env 不生效。
 # COOPK_DP4A=0 必须在 JniServer 静态块里 setenv（且先于 loadLibrary），否则 Q4_K 重新乱码。
 grep -Fq 'Os.setenv(ENV_COOPK_DP4A, "0", true)' $APP/java/com/dawoer/npullm/JniServer.java || { echo VC221R3_JNI_ENV_MISSING; exit 1; }
-grep -Fq 'System.loadLibrary("ggml-opencl")' $APP/java/com/dawoer/npullm/JniServer.java || { echo VC221R3_JNI_LOADLIB_MISSING; exit 1; }
+grep -Fq 'System.loadLibrary("lxgg-opencl")' $APP/java/com/dawoer/npullm/JniServer.java || { echo VC221R3_JNI_LOADLIB_MISSING; exit 1; }
 # 顺序判据：setenv 行号必须小于 loadLibrary("ggml-opencl") 行号
 L_SET=$(grep -n 'Os.setenv(ENV_COOPK_DP4A' $APP/java/com/dawoer/npullm/JniServer.java | head -1 | cut -d: -f1)
-L_LD=$(grep -n 'System.loadLibrary("ggml-opencl")' $APP/java/com/dawoer/npullm/JniServer.java | head -1 | cut -d: -f1)
+L_LD=$(grep -n 'System.loadLibrary("lxgg-opencl")' $APP/java/com/dawoer/npullm/JniServer.java | head -1 | cut -d: -f1)
 [ -n "$L_SET" ] && [ -n "$L_LD" ] && [ "$L_SET" -lt "$L_LD" ] || { echo VC221R3_JNI_ENV_ORDER_BAD; exit 1; }
 
 # ======== vc222：系统公共库组同侧归一（一加 Ace6 / A16：vendor 老 libbinder × system libutils 混代）========
@@ -962,6 +1120,25 @@ grep -Fq 'isSysGroup(name) ? sysFirstOrder(order) : order' "$VD" || { echo VC223
 grep -Fq 'testVc223();' $APP/java/com/dawoer/npullm/LlamaLogicTest.java || { echo VC223_TEST_MISSING; exit 1; }
 if grep -Fq 'PROTO_TAG = "vc222-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java; then echo VC223_PROTO_TAG_STALE; exit 1; fi
 
+# ======== vc246：GPU 多模态闪退修复（ocl 档视觉塔强制 CPU）========
+# mtmd 加载期 mtmd_select_device(use_gpu=true) 选 GPU buft，OpenCL ctx 未初始化
+# → get_alignment null deref SIGSEGV（S25 tombstone 12-11）。修法=ocl 档
+# --no-mmproj-offload（shipped libllama-common.so 已含该 flag，1214 strings 命中）。
+grep -Fq -- '--no-mmproj-offload' $APP/assets/profiles.json || { echo VC246_MMPROJ_FLAG_MISSING; exit 1; }
+python3 -c "
+import json,sys
+d=json.load(open('$APP/assets/profiles.json'))
+p=d['profiles']
+ocl=p['ocl']['args']
+if '--no-mmproj-offload' not in ocl: print('VC246_OCL_FLAG_MISSING'); sys.exit(1)
+if '-ngl 99' not in ocl: print('VC246_OCL_NGL_LOST'); sys.exit(1)
+for k in ('htp','cpu','mtp','bmoe'):
+    if '--no-mmproj-offload' in p[k].get('args',''): print('VC246_FLAG_LEAKED_'+k.upper()); sys.exit(1)
+"
+grep -Fq '[mmproj] 视觉塔：CPU' $APP/java/com/dawoer/npullm/LlamaServerManager.java || { echo VC246_MMPROJ_LOGLINE_MISSING; exit 1; }
+grep -Fq 'testVc246();' $APP/java/com/dawoer/npullm/LlamaLogicTest.java || { echo VC246_TEST_MISSING; exit 1; }
+if grep -Fq 'PROTO_TAG = "vc223-mcp4"' $APP/java/com/dawoer/npullm/mcp/McpServer.java; then echo VC246_PROTO_TAG_STALE; exit 1; fi
+
 echo "== javac =="
 # vc205: 编译链修复。vc204 的判定证据是 messages_send 回执 chars=149（正文 79 字）——服务端拿到
 # 的是 149 个 U+FFFD，即「请求体缺省 charset 按 UTF-8 解」的补丁根本没进包：build.sh 一直把
@@ -975,7 +1152,9 @@ grep -Fq 'contains("charset")' $LIB/src/nanohttpd/fi/iki/elonen/NanoHTTPD.java |
 # 门禁用正则而非字面量，避免 grep 匹配到自己的这一行
 grep -Eq 'nanohttpd-[0-9]+\.[0-9]+\.[0-9]+\.jar' "$0" && { echo VC205_NANO_JAR_STILL_LINKED; exit 1; }
 # vc162: speech 包上链（sherpa-onnx classes.jar 提供 com.k2fsa.sherpa.onnx.* API 类）
-$JDK/javac --release 11 -encoding UTF-8 -cp $AJ:$LIB/jsoup-1.17.2.jar:$LIB/sherpa-onnx-1.12.15-classes.jar:$LIB/kotlin-stdlib-1.9.24.jar:$LIB/shizuku-api-13.1.0.jar:$LIB/shizuku-provider-13.1.5.jar:$LIB/shizuku-aidl-13.1.5.jar -d $OUT/classes $APP/java/com/dawoer/npullm/*.java $APP/java/com/dawoer/npullm/search/*.java $APP/java/com/dawoer/npullm/rag/*.java $APP/java/com/dawoer/npullm/speech/*.java $APP/java/com/dawoer/npullm/mcp/*.java $APP/java/com/dawoer/npullm/mcp/transport/*.java $APP/java/com/dawoer/npullm/mcp/tools/*.java $APP/java/com/dawoer/npullm/mcp/audio/*.java $APP/java/com/dawoer/npullm/mcp/access/*.java $APP/java/com/dawoer/npullm/mcp/shizuku/*.java $APP/java/com/dawoer/npullm/mcp/shell/*.java $APP/java/com/dawoer/npullm/mcp/ui/*.java $APP/java/com/dawoer/npullm/mcp/outbox/*.java $APP/java/com/dawoer/npullm/mcp/diag/*.java $APP/java/com/dawoer/npullm/mcp/notif/*.java $NANO_SRC
+# vc261: LiteRT-LM 上链（vendor-litert/classes.jar 提供 com.google.ai.edge.litertlm.*;
+# 运行时依赖 kotlinx-coroutines-core-jvm-1.8.1.jar，与 kotlin-stdlib 1.9.24 兼容）
+$JDK/javac --release 11 -encoding UTF-8 -cp $AJ:$LIB/jsoup-1.17.2.jar:$LIB/sherpa-onnx-1.12.15-classes.jar:$LIB/kotlin-stdlib-1.9.24.jar:$LIB/shizuku-api-13.1.0.jar:$LIB/shizuku-provider-13.1.5.jar:$LIB/shizuku-aidl-13.1.5.jar:$ROOT/vendor-litert/classes.jar:$ROOT/vendor-litert/litert-2.4.1-classes.jar:$LIB/kotlinx-coroutines-core-jvm-1.8.1.jar:$LIB/gson-2.10.1.jar -d $OUT/classes $APP/java/com/dawoer/npullm/*.java $APP/java/com/dawoer/npullm/search/*.java $APP/java/com/dawoer/npullm/rag/*.java $APP/java/com/dawoer/npullm/speech/*.java $APP/java/com/dawoer/npullm/mcp/*.java $APP/java/com/dawoer/npullm/mcp/transport/*.java $APP/java/com/dawoer/npullm/mcp/tools/*.java $APP/java/com/dawoer/npullm/mcp/audio/*.java $APP/java/com/dawoer/npullm/mcp/access/*.java $APP/java/com/dawoer/npullm/mcp/shizuku/*.java $APP/java/com/dawoer/npullm/mcp/shell/*.java $APP/java/com/dawoer/npullm/mcp/ui/*.java $APP/java/com/dawoer/npullm/mcp/outbox/*.java $APP/java/com/dawoer/npullm/mcp/diag/*.java $APP/java/com/dawoer/npullm/mcp/notif/*.java $NANO_SRC
 [ -f $OUT/classes/com/dawoer/npullm/MainActivity.class ] || { echo JAVAC_FAILED; exit 1; }
 # vc205 门禁：编出来的 NanoHTTPD 必须带源码标记（否则又编的是 jar，中文写操作必坏）
 [ -f $OUT/classes/fi/iki/elonen/NanoHTTPD.class ] || { echo VC205_NANO_CLASS_MISSING; exit 1; }
@@ -986,15 +1165,27 @@ grep -Faq 'vc205-utf8-fallback-from-src' $OUT/classes/fi/iki/elonen/NanoHTTPD.cl
 # 该属性只服务于反射 Parameter.getName()，剥掉不影响运行时。javac 21 用 -g:none / --release 8 都照样发，关不掉。
 python3 $ROOT/tools/strip-methodparameters.py $OUT/classes/fi/iki/elonen
 $JDK/javap -v -p $OUT/classes/fi/iki/elonen/NanoHTTPD\$ClientHandler.class | grep -q '^    MethodParameters:' && { echo VC205_NANO_MP_ATTR_REMAINS; exit 1; }
+# vc257: 同坑新触发点——SpeechTts$StreamCb / SpeechStreamTask 等非静态字段类构造器
+# 的 MethodParameters 隐式参数名为空 → d8 NPE。剥属性扩到 speech 全包。
+python3 $ROOT/tools/strip-methodparameters.py $OUT/classes/com/dawoer/npullm/speech
 
 echo "== d8 =="
 $JDK/jar cf $OUT/classes.jar -C $OUT/classes .
 # vc122: d8 multi-input — app classes + vendored jars in ONE dex pass
 # vc162: sherpa-onnx API 类随主 dex（JNI .so 由 jniLibs 提供）
 # vc205: nanohttpd 已在 classes.jar 里（源码编入），不再单独喂 jar
-$BT/d8 --release --lib $AJ --min-api 29 --output $OUT/dex \
-  $OUT/classes.jar $LIB/jsoup-1.17.2.jar $LIB/sherpa-onnx-1.12.15-classes.jar $LIB/kotlin-stdlib-1.9.24.jar $LIB/shizuku-api-13.1.0.jar $LIB/shizuku-provider-13.1.5.jar $LIB/shizuku-aidl-13.1.5.jar
+# vc261: d8 升级为 R8 9.6.3 的 D8——litertlm classes.jar 是 Java 25 字节码(class v69)，
+# bt34 自带 d8 8.2.2 最高支持 v65 直接 NPE；R8 9.6.3 单遍合并所有输入，产物仍是 classes.dex。
+[ -f $ROOT/tools/r8/r8-9.6.3.jar ] || { echo VC261_R8_JAR_MISSING; exit 1; }
+[ "$(sha1sum $ROOT/tools/r8/r8-9.6.3.jar | cut -d' ' -f1)" = "09090b588cf8f8d2c7dcf3a785db3a9c40d62d5c" ] || { echo VC261_R8_JAR_BAD; exit 1; }
+$JDK/java -cp $ROOT/tools/r8/r8-9.6.3.jar com.android.tools.r8.D8 --release --lib $AJ --min-api 29 --output $OUT/dex \
+  $OUT/classes.jar $LIB/jsoup-1.17.2.jar $LIB/sherpa-onnx-1.12.15-classes.jar $LIB/kotlin-stdlib-1.9.24.jar $LIB/shizuku-api-13.1.0.jar $LIB/shizuku-provider-13.1.5.jar $LIB/shizuku-aidl-13.1.5.jar $ROOT/vendor-litert/classes.jar $ROOT/vendor-litert/litert-2.4.1-classes.jar $LIB/kotlinx-coroutines-core-jvm-1.8.1.jar $LIB/gson-2.10.1.jar
 [ -f $OUT/dex/classes.dex ] || { echo D8_FAILED; exit 1; }
+# vc265: gson vendored（litertlm 20+ 类引 com.google.gson，缺包=NoClassDefFoundError JsonArray→HTTP 400）
+[ -f $LIB/gson-2.10.1.jar ] || { echo VC265_GSON_JAR_MISSING; exit 1; }
+[ "$(sha256sum $LIB/gson-2.10.1.jar | cut -d' ' -f1)" = "4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593" ] || { echo VC265_GSON_JAR_BAD; exit 1; }
+N=$(grep -ac 'com/google/gson/JsonArray' $OUT/dex/classes.dex || true); [ "${N:-0}" -ge 1 ] || { echo VC265_GSON_NOT_IN_DEX; exit 1; }
+# vc265 deferred-gate 作废（vc270 砍 ctxProbe），由 VC270_JS_CTXPROBE_CALL_REMAINS 反向接管
 
 echo "== aapt2 compile res =="
 $BT/aapt2 compile --dir $APP/res -o $OUT/res.zip
@@ -1040,6 +1231,14 @@ cp $ROOT/vendor-libs/libcdsprpc.so $ROOT/vendor-libs/libhidlbase.so \
    $ROOT/vendor-libs/vendor.qti.hardware.dsp-V1-ndk.so \
    $OUT/lib/arm64-v8a/
 cp $ROOT/vendor-libs/libc++.so $OUT/lib/arm64-v8a/libc++.so
+# vc261: LiteRT-LM 自包含 JNI runtime（arm64-only，无第二 so）
+# vc261 修正（1217 build-verify 实锤）：liblitertlm_jni.so 硬 NEEDED libLiteRt.so，
+# AAR 里并没有——runtime 在 litert/litert-gpu 2.4.1 AAR 里（POM 实证），共 3 个 so。
+[ -f $ROOT/vendor-litert/jni/arm64-v8a/liblitertlm_jni.so ] || { echo VC261_LITERT_SO_MISSING; exit 1; }
+[ -f $ROOT/vendor-litert/jni/arm64-v8a/libLiteRt.so ] || { echo VC261_LITERT_RT_MISSING; exit 1; }
+cp $ROOT/vendor-litert/jni/arm64-v8a/liblitertlm_jni.so $OUT/lib/arm64-v8a/
+cp $ROOT/vendor-litert/jni/arm64-v8a/libLiteRt.so $OUT/lib/arm64-v8a/
+cp $ROOT/vendor-litert/jni/arm64-v8a/libLiteRtClGlAccelerator.so $OUT/lib/arm64-v8a/
 # full runtime: ggml/llama/mtmd/HTP skels + OpenCL stub
 # copy non-htp-skel libs (htp skels come from htp-libs-16k, rebuilt 16KB-aligned)
 # v1.2.3 NPU 修复（横跳终结）：恢复 libcdsprpc vendor 闭包 + 打包全量 libc++.so。
@@ -1055,13 +1254,18 @@ for f in $SRC/*.so; do
   cp $f $OUT/lib/arm64-v8a/
 done
 
+
 # --- vc221r2: OpenCL 回退已撤销（1209 真机 A/B 实锤：b8c013d4 即含上游 56b9eb2
 # 对齐修复；vc151 回退反而 ABI 断裂 SIGSEGV。乱码真根因=COOPK_DP4A 内核在
 # Adreno 830 算错，由 Java 侧注入 GGML_OPENCL_COOPK_DP4A=0 修复，见
 # LlamaServerManager.applyExecEnvPolicy）。此处仅校验 mtp16-stage 库 identity。
-OCL_MD5=$(md5sum $OUT/lib/arm64-v8a/libggml-opencl.so | awk '{print $1}')
-[ "$OCL_MD5" = "b8c013d4ca93249df8d300b94d9b275e" ] || { echo OCL_MD5_UNEXPECTED: $OCL_MD5; exit 1; }
-echo "   opencl backend = mtp16-stage b8c013d4 (COOPK_DP4A disabled via env)"
+# --- vc221r2: OpenCL 门禁（vc248 起 md5 随 dynstr 改写而变，改为 SONAME+NEEDED
+# 双断言；vc151 回退版会被上面的 OLD_*_STILL_PRESENT 与 llx SONAME 检查双杀）。
+RE=$HOME/llama-apk/sdk/bt34/android-14/llvm-readelf
+[ -x "$RE" ] || RE=readelf
+OCL_SONAME=$($RE -d $OUT/lib/arm64-v8a/libggml-opencl.so | grep SONAME | sed 's/.*\[\(.*\)\]/\1/')
+[ "$OCL_SONAME" = "libggml-opencl.so" ] || { echo VC248_OPENCL_SONAME_BAD: $OCL_SONAME; exit 1; }
+echo "   opencl backend = mtp16-stage b8c013d4 内容 + llx 改写 (COOPK_DP4A disabled via env)"
 # HTP skels: 0906 实测 16KB 重编版 (htp-libs-16k) 导致 NPU 引擎不可用，
 # 回滚到 v0.4.3 验证过的原始 skel（4KB 对齐）。16KB 合规将随上游修复恢复。
 # 备份的 16KB 版在 /tmp/htp16k-backup/ 与 G14 归档。
@@ -1161,9 +1365,77 @@ cp $HOME/npu-llm-apk/bmoe-dist/bmoe-http-bridge $OUT/bmoe-stage/libbmoehttp.so
 bash $ROOT/rename-bmoe-libs.sh $OUT/bmoe-stage
 cp $OUT/bmoe-stage/*.so $OUT/lib/arm64-v8a/
 rm -rf $OUT/bmoe-stage
+
+# --- vc247 (WP2): upstream bmoe-server closure (v0.55.1, ~/bmoe-work/upstream-vc247) ---
+# jniLibs names get an sbm prefix: the real names (libggml/libllama/libmtmd/...)
+# collide with the mtp16-stage llama.cpp libs in the SAME flat nativeLibraryDir.
+# No dynstr rewrite: BmoeServiceManager RESTORES real names (copy) into
+# cacheDir/bmoe-srv-dist, a dedicated LD_LIBRARY_PATH dir for the server
+# process only. Renaming instead would break ggml backend discovery
+# (ggml_backend_load_all scans files matching libggml-* by filename).
+# Skels ship as sbmggml-htp-v7x (bridge's lbmlibggml-htp-v7x names taken) and
+# are restored under real names in the same dist dir (fastrpc searches
+# ADSP_LIBRARY_PATH by exact filename).
+BMOE_SRV_DIST=$HOME/bmoe-work/upstream-vc247
+SRV_STAGE=$OUT/bmoe-server-stage
+mkdir -p $SRV_STAGE
+cp $BMOE_SRV_DIST/libbmoe-server.so $SRV_STAGE/
+for f in libggml.so libggml-base.so libllama.so libllama-common.so libmtmd.so libggml-hexagon.so; do
+  cp $BMOE_SRV_DIST/$f $SRV_STAGE/sbm${f#lib}
+done
+N_CPU_ANDROID=$(ls $BMOE_SRV_DIST/libggml-cpu-android_*.so | wc -l)
+[ "$N_CPU_ANDROID" -eq 7 ] || { echo VC247_CPU_ANDROID_VARIANTS_EXPECTED_7; exit 1; }
+cp $BMOE_SRV_DIST/libggml-cpu-android_*.so $SRV_STAGE/
+for v in 73 75 79 81; do cp $BMOE_SRV_DIST/libggml-htp-v$v.so $SRV_STAGE/sbmggml-htp-v$v.so; done
+cp $SRV_STAGE/*.so $OUT/lib/arm64-v8a/
+rm -rf $SRV_STAGE
+# vc247 gates: server closure present（此刻尚未 sbm 改写，cpu 变体仍是旧名；
+# sbm 改写由下方 vc248 rename 统一做并复验）
+for f in libbmoe-server.so sbmggml.so sbmggml-base.so sbmllama.so sbmllama-common.so sbmmtmd.so sbmggml-hexagon.so \
+         sbmggml-htp-v73.so sbmggml-htp-v75.so sbmggml-htp-v79.so sbmggml-htp-v81.so \
+         libggml-cpu-android_armv8.0_1.so libggml-cpu-android_armv8.2_1.so libggml-cpu-android_armv8.2_2.so \
+         libggml-cpu-android_armv8.6_1.so libggml-cpu-android_armv9.0_1.so libggml-cpu-android_armv9.2_1.so \
+         libggml-cpu-android_armv9.2_2.so; do
+  [ -f $OUT/lib/arm64-v8a/$f ] || { echo VC247_SERVER_CLOSURE_MISSING: $f; exit 1; }
+done
+[ -f $BMOE_SRV_DIST/libbmoe-server.so ] || { echo VC247_SRV_DIST_MISSING; exit 1; }
+# Java side: engine switch + closure restore must be in the source
+grep -Fq 'bmoe-srv-dist' $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC247_SRV_DIST_DIR_MISSING; exit 1; }
+grep -Fq 'serverNativeName' $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC247_SRV_SKEL_RESTORE_MISSING; exit 1; }
+grep -Fq '"server".equals(bmoeEngineMode())' $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC247_ENGINE_SWITCH_MISSING; exit 1; }
+grep -Fq '"--cache-mb"' $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC247_CACHE_MB_ARG_MISSING; exit 1; }
+grep -Fq '"--no-think"' $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC247_NO_THINK_ARG_MISSING; exit 1; }
+grep -Fq '"--moe-stream"' $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC247_MOE_STREAM_ARG_MISSING; exit 1; }
+grep -Fq "vc253 (1216) 撤下" $APP/java/com/dawoer/npullm/BmoeServiceManager.java || { echo VC253_PREFILL_DEVICE_REVERT_MISSING; exit 1; }
+echo "   bmoe-server closure packed: 18 libs"
 else
 echo "   (std variant: bmoe closure NOT packed)"
 fi
+
+# --- vc248: 双闭包 soname 隔离（bmoe-server exec 合法化 + ggml 扫描互不见） ---
+# llama 档 cpu/opencl/hexagon 改 liblxgg 前缀；bmoe 闭包 lib→sbm（详 rename-libs-vc248.sh
+# 头注）。必须在 bmoe 闭包拷入之后、打包之前跑。
+bash $ROOT/rename-libs-vc248.sh $OUT/lib/arm64-v8a
+# vc248: server exe DT_NEEDED 全 sbm 化且无裸 libggml/libllama 残留（防回归钉）
+N_RES=$($RE -d $OUT/lib/arm64-v8a/libbmoe-server.so | grep -cE 'NEEDED.*\[lib(ggml|llama|mtmd)\]' || true)
+[ "$N_RES" -eq 0 ] || { echo VC248_SERVER_EXE_RESIDUE; exit 1; }
+N_SBM=$($RE -p .dynstr $OUT/lib/arm64-v8a/libbmoe-server.so | grep -cE 'sbm(ggml|llama|mtmd)' || true)
+[ "$N_SBM" -ge 4 ] || { echo VC248_SERVER_EXE_SBM_MISSING; exit 1; }
+CV_SONAME=$($RE -d $OUT/lib/arm64-v8a/sbmggml-cpu-android_armv9.2_2.so | grep SONAME | sed 's/.*\[\(.*\)\]/\1/' || true)
+[ -z "$CV_SONAME" ] || [ "$CV_SONAME" = "sbmggml-cpu-android_armv9.2_2.so" ] || { echo VC248_CPU_VARIANT_SONAME_BAD: $CV_SONAME; exit 1; }
+[ -f $OUT/lib/arm64-v8a/libggml-cpu-android_armv9.2_2.so ] && { echo VC248_OLD_CPU_VARIANT_PRESENT; exit 1; }
+[ -f $OUT/lib/arm64-v8a/liblxgg-cpu.so ] || { echo VC248_LLX_CPU_MISSING; exit 1; }
+[ -f $OUT/lib/arm64-v8a/liblxgg-opencl.so ] || { echo VC248_LLX_OPENCL_MISSING; exit 1; }
+[ -f $OUT/lib/arm64-v8a/liblxgg-hexagon.so ] || { echo VC248_LLX_HEXAGON_MISSING; exit 1; }
+[ -f $OUT/lib/arm64-v8a/libggml-cpu.so ] && { echo VC248_OLD_CPU_STILL_PRESENT; exit 1; }
+[ -f $OUT/lib/arm64-v8a/libggml-opencl.so ] && { echo VC248_OLD_OPENCL_STILL_PRESENT; exit 1; }
+[ -f $OUT/lib/arm64-v8a/libggml-hexagon.so ] && { echo VC248_OLD_HEXAGON_STILL_PRESENT; exit 1; }
+for f in sbmggml-cpu-android_armv8.0_1.so sbmggml-cpu-android_armv8.2_1.so \
+         sbmggml-cpu-android_armv8.2_2.so sbmggml-cpu-android_armv8.6_1.so \
+         sbmggml-cpu-android_armv9.0_1.so sbmggml-cpu-android_armv9.2_1.so \
+         sbmggml-cpu-android_armv9.2_2.so; do
+  [ -f $OUT/lib/arm64-v8a/$f ] || { echo VC248_SBM_CPU_VARIANT_MISSING: $f; exit 1; }
+done
 
 (cd $OUT && zip -q -r base.apk lib)
 

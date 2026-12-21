@@ -153,6 +153,8 @@ final class LlamaServerManager {
     private volatile JniServer jniServer;       // ocl/cpu path
     private volatile BmoeAdapter bmoe;          // v1.4.0: bmoe --session path
     private volatile BmoeServiceManager bmoeSvc; // vc105: bmoe 对外服务（bridge→CLI 两进程）
+    private volatile LiteRtEngine litertEngine;  // vc262: LiteRT in-process 引擎
+    private volatile LiteRtServer litertServer;  // vc262: :8080 OpenAI 兼容壳
     private volatile ParcelFileDescriptor[] jniPipe;
     private volatile Thread jniThread;
     private final AtomicBoolean stopping = new AtomicBoolean(false);
@@ -512,6 +514,43 @@ final class LlamaServerManager {
             return;
         }
 
+        // vc262-B: LiteRT 档 — .litertlm 模型 → in-process LiteRtEngine + LiteRtServer
+        //（占 :8080）。三档互斥：旧引擎（exec/JNI/bmoe）必须先停干净，bind :8080 前
+        // 端口占用检查兜底。与 profileEngine() 的 bmoe 路由并列，模型扩展名即路由键。
+        if (modelPath != null
+                && modelPath.toLowerCase(java.util.Locale.US).endsWith(".litertlm")) {
+            if (state == ST_STARTING || state == ST_RUNNING) {
+                stop();
+            } else if (proc != null || jniServer != null || bmoe != null || bmoeSvc != null) {
+                stop(); // 状态机之外仍有旧引擎句柄 → 一并清掉
+            }
+            if (portInUse(newPort)) {
+                logLine("[启动前检查] 端口 " + newPort + " 已被占用（非本 APP 进程），请换一个端口");
+                pushState(ST_ERROR, "端口 " + newPort + " 已被占用");
+                return;
+            }
+            java.io.File mf = new java.io.File(modelPath);
+            if (!mf.isFile()) {
+                logLine("[启动前检查] LiteRT 模型不存在: " + modelPath);
+                pushState(ST_ERROR, "模型文件不存在，请重新选用 .litertlm 文件");
+                return;
+            }
+            pushState(ST_STARTING, "正在启动…");
+            logLine("[cmd] LiteRT 引擎档 (in-process, .litertlm)");
+            lastSlotSave = false;
+            if (litertServer != null) { try { litertServer.stop(); } catch (Throwable ignored) {} litertServer = null; }
+            if (litertEngine == null) litertEngine = new LiteRtEngine();
+            litertEngine.unload();
+            final int fPort = newPort;
+            final String fKey = lastApiKey;
+            final int fThreads = threads;
+            Thread lt = new Thread(new LiteRtBoot(this, modelPath, newPort, fKey, fThreads, ctxSize),
+                    "litert-boot");
+            waitThread = lt;
+            lt.start();
+            return;
+        }
+
         if (portInUse(newPort)) {
             logLine("[启动前检查] 端口 " + newPort + " 已被占用（非本 APP 进程），请换一个端口");
             pushState(ST_ERROR, "端口 " + newPort + " 已被占用");
@@ -589,6 +628,10 @@ final class LlamaServerManager {
             cmd2[cmd.length + 1] = mmproj;
             cmd = cmd2;
             logLine("[mmproj] 检测到多模态投影: " + mmproj);
+            // vc246: ocl 档视觉塔强制留 CPU（--no-mmproj-offload 在 profiles.json）。
+            // mtmd 加载期 mtmd_select_device(use_gpu=true) 选 GPU buft，但 OpenCL ctx
+            // 未初始化 → get_alignment null deref SIGSEGV（S25 tombstone 12-11 实证）。
+            if ("ocl".equals(profileId)) logLine("[mmproj] 视觉塔：CPU");
         }
         pushState(ST_STARTING, "正在启动…");
         logLine("[cmd] " + join(cmd));
@@ -614,6 +657,11 @@ final class LlamaServerManager {
         if (b != null) { b.stop(); bmoe = null; }
         BmoeServiceManager bs = bmoeSvc;
         if (bs != null) { bs.stop(); bmoeSvc = null; }
+        // vc262: LiteRT 壳与引擎一并清（stop() 对 RUNNING/STARTING 态会被调用）
+        LiteRtServer ls = litertServer;
+        if (ls != null) { try { ls.stop(); } catch (Throwable ignored) {} litertServer = null; }
+        LiteRtEngine le = litertEngine;
+        if (le != null) { try { le.unload(); } catch (Throwable ignored) {} }
         Process p = proc;
         if (p != null) p.destroy();
         if (jniServer != null) {
@@ -1391,6 +1439,67 @@ final class LlamaServerManager {
      * （vc105 最小复现矩阵定案：非静态内部类/匿名类崩，static 嵌套/lambda 过；
      * vc104 全库实现类均为 static 嵌套故从未触发）。
      */
+    /**
+     * vc262: LiteRT 引擎状态回调（named static nested，同 BmoeSvcHost 形态）。
+     */
+    private static final class LiteRtHost implements LiteRtEngine.StateCb {
+        private final LlamaServerManager m;
+        LiteRtHost(LlamaServerManager m) { this.m = m; }
+        @Override public void onState(int st, String msg) {
+            if (m.stopping.get()) return;
+            if (st == LiteRtEngine.ST_READY) m.pushState(ST_RUNNING, "");
+            else if (st == LiteRtEngine.ST_ERROR) m.pushState(ST_ERROR, msg);
+            else m.pushState(ST_STARTING, msg);
+        }
+        @Override public void onLog(String line) { m.logLine(line); }
+        @Override public void onDelta(String text) {}
+        @Override public void onDone() {}
+        @Override public void onChatError(String err) {
+            if (m.stopping.get()) return;
+            m.logLine("[litert] 生成错误: " + err);
+        }
+    }
+
+    /**
+     * vc262: LiteRT 引导线程体（named static nested，d8 零匿名类纪律）。
+     * load（阻塞）→ 起 :8080 壳 → ST_RUNNING；任一步失败即 ST_ERROR 并卸载。
+     */
+    private static final class LiteRtBoot implements Runnable {
+        private final LlamaServerManager m;
+        private final String modelPath;
+        private final int port;
+        private final String apiKey;
+        private final int threads;
+        private final int ctxSize;
+        LiteRtBoot(LlamaServerManager m, String modelPath, int port, String apiKey, int threads, int ctxSize) {
+            this.m = m; this.modelPath = modelPath; this.port = port;
+            this.apiKey = apiKey; this.threads = threads; this.ctxSize = ctxSize;
+        }
+        @Override public void run() {
+            // vc269: 后端从 filesDir/litert_backend.txt 读（JS 设置页写）；缺省 gpu。
+            // NPU 必须传 nativeLibraryDir（Backend.NPU("") 运行时找不到 QNN 库必挂）。
+            String bk = LiteRtEngine.readBackendKind(m.ctx.getFilesDir());
+            String nativeDir = m.ctx.getApplicationInfo().nativeLibraryDir;
+            m.logLine("[litert] backend=" + bk + " nativeDir=" + nativeDir);
+            m.litertEngine.load(modelPath, bk, threads, ctxSize,
+                    m.ctx.getCacheDir().getAbsolutePath(), nativeDir, new LiteRtHost(m));
+            if (m.litertEngine.state() != LiteRtEngine.ST_READY) return; // 回调已报错
+            LiteRtServer srv = new LiteRtServer(m.litertEngine, port);
+            srv.setApiKey(apiKey == null ? "" : apiKey);
+            srv.setModelName(m.litertEngine.modelName());
+            try {
+                srv.start(5000, false);
+                m.litertServer = srv;
+                m.logLine("[litert] :" + port + " 壳已起（OpenAI 兼容, engine=litert）");
+                m.pushState(ST_RUNNING, "");
+            } catch (Throwable t) {
+                m.logLine("[litert] 壳启动失败: " + t);
+                m.litertEngine.unload();
+                m.pushState(ST_ERROR, "LiteRT 服务启动失败：" + t.getMessage());
+            }
+        }
+    }
+
     private static final class BmoeSvcHost implements BmoeServiceManager.Host {
         private final LlamaServerManager m;
         BmoeSvcHost(LlamaServerManager m) { this.m = m; }

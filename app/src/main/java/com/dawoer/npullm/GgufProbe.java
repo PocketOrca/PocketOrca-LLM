@@ -35,13 +35,20 @@ final class GgufProbe {
         // vc113/A3: NPU preflight fields (read while walking the KV + tensor dir)
         final long ftype;         // general.file_type (-1 absent / -2 unreadable)
         final boolean hasMtp;     // <arch>.blk.<N>.nextn tensors present
+        // vc264: <arch>.context_length (model training context; 0 = absent)
+        final long nCtx;
         Result(boolean moe, boolean parsed, long expertCount, String arch) {
-            this(moe, parsed, expertCount, arch, -1, false);
+            this(moe, parsed, expertCount, arch, -1, false, 0);
         }
         Result(boolean moe, boolean parsed, long expertCount, String arch,
                long ftype, boolean hasMtp) {
+            this(moe, parsed, expertCount, arch, ftype, hasMtp, 0);
+        }
+        Result(boolean moe, boolean parsed, long expertCount, String arch,
+               long ftype, boolean hasMtp, long nCtx) {
             this.moe = moe; this.parsed = parsed; this.expertCount = expertCount;
             this.arch = arch; this.ftype = ftype; this.hasMtp = hasMtp;
+            this.nCtx = nCtx;
         }
     }
 
@@ -102,6 +109,7 @@ final class GgufProbe {
             String arch = "";
             long ftype = -1L;
             boolean hasMtp = false;
+            long nCtxTrain = 0L;
             for (long i = 0; i < kvCount; i++) {
                 String key = readStr(in, b4, b8);
                 if (key == null || in.read(b4) != 4) return FAIL;
@@ -115,6 +123,10 @@ final class GgufProbe {
                     Long v = readFixed(in, vt, b4, b8);
                     if (v == null) return FAIL;
                     ftype = v.longValue();
+                } else if (key.endsWith(".context_length") && WIDTH[vt] > 0) {
+                    Long v = readFixed(in, vt, b4, b8);
+                    if (v == null) return FAIL;
+                    nCtxTrain = v.longValue();
                 } else if (key.endsWith(".expert_count") && WIDTH[vt] > 0) {
                     Long v = readFixed(in, vt, b4, b8);
                     if (v == null) return FAIL;
@@ -166,7 +178,7 @@ final class GgufProbe {
                 }
                 if (in.read(b8) != 8) break;          // offset (u64) — no size field in GGUF v2/v3
             }
-            return new Result(experts > 0, true, Math.max(experts, 0L), arch, ftype, hasMtp);
+            return new Result(experts > 0, true, Math.max(experts, 0L), arch, ftype, hasMtp, nCtxTrain);
         } catch (Exception e) {
             return FAIL;
         } finally {

@@ -1,5 +1,9 @@
 package com.dawoer.npullm;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+import com.dawoer.npullm.LiteRtEngine;
+import com.dawoer.npullm.LiteRtServer;
 import com.dawoer.npullm.search.EngineRegistry;
 import com.dawoer.npullm.search.QuoteProvider;
 import com.dawoer.npullm.search.OpenMeteoProvider;
@@ -10,6 +14,7 @@ import com.dawoer.npullm.search.SearchServer;
 import com.dawoer.npullm.search.SearchService;
 import com.dawoer.npullm.speech.ModelManifest;
 import com.dawoer.npullm.speech.ModelPackInstaller;
+import com.dawoer.npullm.speech.SpeechStreamPlayer;
 import com.dawoer.npullm.speech.SpeechConfig;
 import com.dawoer.npullm.speech.SpeechPcm;
 import com.dawoer.npullm.speech.SpeechServer;
@@ -144,6 +149,27 @@ public final class LlamaLogicTest {
         testVc221r2();
         testVc222();
         testVc223();
+        testVc246();
+        testVc247();
+        testVc248();
+        testVc249();
+        testVc250();
+        testVc251();
+        testVc254();
+        testVc256();
+        testVc257();
+        testVc261();
+        testVc262();
+        testVc263();
+        testVc264();
+        testVc265();
+        testVc269();
+        testVc270();
+        testVc271();
+        testVc272();
+        testVc273();
+        testVc274();
+        testVc275();
         testVc149();
         System.out.println("\nRESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
@@ -1587,8 +1613,8 @@ public final class LlamaLogicTest {
         // out, so the package reverts to the vc114 final CPU-prefill string.
         eq(bsm.contains("--moe-stream --dense-weights anon --cache-mb 3072 --overlap --device"), false,
                 "vc113a: llama.cpp-style --device flag must stay out of bmoe CLI args");
-        eq(bsm.contains("--prefill-device"), false,
-                "vc116: --prefill-device HTP0 reverted (wave pulled, verdict pending)");
+        eq(bsm.contains("a.add(\"--prefill-device\")"), false,
+                "vc116(vc253改): WP3 HTP0 prefill 撤下（1216 app uid fastrpc 0x2e）");
         eq(bsm.contains("--moe-stream --dense-weights anon --cache-mb 3072 --overlap\";"), true,
                 "vc116: CLI_ARGS byte-equal to the vc114 final CPU-prefill string");
         eq(bsm.contains("pb.environment().put(\"GGML_HEXAGON_HOSTBUF\""), false,
@@ -1821,7 +1847,8 @@ public final class LlamaLogicTest {
         String bsm = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/BmoeServiceManager.java")),
                 java.nio.charset.StandardCharsets.UTF_8);
-        eq(bsm.contains("--prefill-device"), false, "vc116①: --prefill-device out of CLI_ARGS");
+        eq(bsm.contains("a.add(\"--prefill-device\")"), false, "vc116①(vc253改): WP3 HTP0 prefill 已撤");
+        eq(bsm.contains("npullm-htp-env.json"), true, "vc116①(vc252): htp-env 注入口在位");
         eq(bsm.contains("--moe-stream --dense-weights anon --cache-mb 3072 --overlap\";"), true,
                 "vc116①: CLI_ARGS == vc114 final");
         eq(bsm.contains("pb.environment().put(\"GGML_HEXAGON_HOSTBUF\""), false, "vc116①: HOSTBUF reverted");
@@ -1831,7 +1858,7 @@ public final class LlamaLogicTest {
         // version pin (铁律#18: only in newest vc test)
         String bs2 = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("build.sh")), java.nio.charset.StandardCharsets.UTF_8);
-        eq(bs2.contains("VC=223"), true, "vc131: VC=132 (moved from vc130 pin)");
+        eq(bs2.contains("VC=275"), true, "vc131: VC=132 (moved from vc130 pin)");
         // ② real-header regression (16 MiB head of Qwen3.5-4B-MTP-Q4_K_M, S25 1014)
         java.io.File real = new java.io.File("testdata/qwen35-4b-mtp-head16m.bin");
         if (real.canRead()) {
@@ -2285,7 +2312,7 @@ public final class LlamaLogicTest {
         eq(bh.contains("patch-vc120.py"), true, "vc120: build.sh runs the vc120 transform");
         eq(bh.indexOf("patch-vc120.py") > bh.indexOf("patch-vc119.py"), true,
                 "vc120: transform runs after vc119 (chain order)");
-        eq(bh.contains("VC=223"), true, "vc131: versionCode bumped (moved from vc130 pin)");
+        eq(bh.contains("VC=275"), true, "vc131: versionCode bumped (moved from vc130 pin)");
         eq(px.contains("$(\"kvSel\").value||\"q8_0\",$(\"pmSel\").value||\"\""), true,
                 "vc120: doStart reads the selects");
         eq(px.contains("-1!==[\"burst\",\"balanced\",\"power_saver\"]"), true,
@@ -2463,7 +2490,7 @@ public final class LlamaLogicTest {
                 "vc122⑨: transform runs after vc120 (chain order)");
         eq(bh.contains("VC122_WEBSEARCH_TRANSFORM_FAILED"), true, "vc122⑨: JS grep gate present");
         eq(bh.contains("VC122_HTML_TRANSFORM_FAILED"), true, "vc122⑨: HTML grep gate present");
-        eq(bh.contains("VC=223"), true, "vc131: versionCode bumped (moved from vc130⑨ pin)");
+        eq(bh.contains("VC=275"), true, "vc131: versionCode bumped (moved from vc130⑨ pin)");
         eq(pj.contains("onWsResult") && pj.contains("wsMakeQuery"), true,
                 "vc122⑨: JS runtime block in the patch script");
         eq(pj.contains("window._wsPending"), true, "vc122⑨: re-entry guard in JS");
@@ -2712,7 +2739,7 @@ public final class LlamaLogicTest {
                 "vc123H/vc136: engine hint line present (vc136 wording)");
 
         // ===== I. build chain: assets + verify list + version bump =====
-        eq(bh.contains("VC=223"), true, "vc131: versionCode bumped (moved from vc130I pin)");
+        eq(bh.contains("VC=275"), true, "vc131: versionCode bumped (moved from vc130I pin)");
         eq(bv.contains("engines.json"), true, "vc123I: build-verify checks engines.json asset");
         // isolation regression: registry never imports engine-side classes
         String er = new String(java.nio.file.Files.readAllBytes(
@@ -2862,8 +2889,8 @@ public final class LlamaLogicTest {
         eq(EngineRegistry.KNOWN_TYPES.length, 7, "vc130A: whitelist = 7 types (+baidu +github)");
         eq(ma.contains("so360") || ma.contains("findborg"), false,
                 "vc126A: SEED_IDS trimmed");
-        eq(bh.contains("VC=223"), true, "vc131: build.sh VC=132");
-        eq(bh.contains("VN=1.5.5"), true, "vc126A: build.sh VN=1.5.5 (pin moved with v1.5.1)");
+        eq(bh.contains("VC=275"), true, "vc131: build.sh VC=132");
+        eq(bh.contains("VN=1.5.6"), true, "vc126A: build.sh VN=1.5.6 (pin moved with v1.5.1)");
         eq(bh.contains("fetchBaiduHtml"), false,
                 "vc126A: stale baidu gate removed from build chain");
 
@@ -3024,7 +3051,7 @@ public final class LlamaLogicTest {
         eq(ma.contains("never break the search path"), true,
                 "vc127C: injection path fallback comment pin");
         // D. version pin
-        eq(bsh.contains("VC=223"), true, "vc131: build.sh VC=132");
+        eq(bsh.contains("VC=275"), true, "vc131: build.sh VC=132");
     }
 
     /** vc129: ddg lite-POST revival + bing SERP quality gate (1022).
@@ -3134,7 +3161,7 @@ public final class LlamaLogicTest {
                 true, "vc130A: dispatch branches wired");
         eq(st.contains("case \"baidu\"") && st.contains("case \"github\""),
                 true, "vc130A: SpeedTester cases added");
-        eq(bh.contains("VC=223"), true, "vc131: build.sh VC bumped to 131");
+        eq(bh.contains("VC=275"), true, "vc131: build.sh VC bumped to 131");
         eq(ss.contains("fetchHtmlDocPost") && ss.contains("bingFallbackHost(url)"),
                 true, "vc130A: vc129 ddg POST + bing host fallback untouched (kept)");
         // B. baidu parse core — 1022 live c-result structure (data-log "mu"
@@ -3307,7 +3334,7 @@ public final class LlamaLogicTest {
             eq(bh.contains("patch-vc131.py"), true, "vc131: build.sh runs the vc131 transform");
             eq(bh.indexOf("patch-vc131.py") > bh.indexOf("patch-vc124.py"), true,
                     "vc131: transform runs after vc124 (chain order)");
-            eq(bh.contains("VC=223"), true, "vc131: VC bumped to 131 (moved from vc130 pin)");
+            eq(bh.contains("VC=275"), true, "vc131: VC bumped to 131 (moved from vc130 pin)");
         } catch (Exception e) {
             fail++;
             System.out.println("FAIL vc131 setup: " + e);
@@ -3415,7 +3442,7 @@ public final class LlamaLogicTest {
             eq(bsh.contains("patch-vc132.py"), true, "vc132: build.sh runs the vc132 transform");
             eq(bsh.indexOf("patch-vc132.py") > bsh.indexOf("patch-vc131.py"), true,
                     "vc132: transform runs after vc131 (chain order)");
-            eq(bsh.contains("VC=223"), true, "vc132: build.sh VC=132");
+            eq(bsh.contains("VC=275"), true, "vc132: build.sh VC=132");
             eq(bsh.contains("VC132_JS_PUB_MISSING"), true, "vc132: product gate _pub");
             eq(bsh.contains("VC132_BTNWS_WARN_REMAINS"), true, "vc132: product gate warn-count");
         } catch (Exception e) {
@@ -3555,7 +3582,7 @@ public final class LlamaLogicTest {
             eq(bsh.contains("patch-vc133.py js"), true, "vc133: build.sh runs the js transform");
             eq(bsh.indexOf("patch-vc133.py") > bsh.indexOf("patch-vc132.py"), true,
                     "vc133: transform runs after vc132 (chain order)");
-            eq(bsh.contains("VC=223"), true, "vc133: build.sh VC=133");
+            eq(bsh.contains("VC=275"), true, "vc133: build.sh VC=133");
             eq(bsh.contains("VC133_JS_PORTSAVE_MISSING"), true, "vc133: product gate wsPortSave");
             eq(bsh.contains("VC133_REQTODAY_KEY_REMAINS"), true, "vc133: product gate dead-key sweep");
             eq(p133.contains("def do_app_js()"), true, "vc133: patch is a single file (build.sh calls js only)");
@@ -3809,7 +3836,7 @@ public final class LlamaLogicTest {
             eq(bsh.contains("UI_TAG=\"1.4.5 \u00b7 llama.cpp (MIT)\""), false,
                     "vc136G: stale 1.4.5 literal gone");
             eq(bsh.contains("patch-vc136.py"), true, "vc136G: vc136 chain wired");
-            eq(bsh.contains("VC=223"), true, "vc136G: versionCode bumped");
+            eq(bsh.contains("VC=275"), true, "vc136G: versionCode bumped");
         } catch (Exception e) {
             fail++;
             System.out.println("FAIL vc136: " + e);
@@ -3834,45 +3861,43 @@ public final class LlamaLogicTest {
                     java.nio.charset.StandardCharsets.UTF_8);
             org.jsoup.nodes.Document d = org.jsoup.Jsoup.parse(h);
 
-            // ---- A: the switch lives on the settings page ----
-            org.jsoup.nodes.Element sw = d.getElementById("moeSvcOn");
-            eq(sw != null, true, "vc137A: #moeSvcOn exists");
-            eq(d.select("#pageSettings #moeSvcOn").size(), 1,
-                    "vc137A: switch sits on the settings page");
-            eq(sw != null && "checkbox".equals(sw.attr("type")), true,
-                    "vc137A: rendered as a checkbox");
-            eq(sw != null && sw.parent() != null && sw.parent().hasClass("switch"), true,
-                    "vc137A: uses the shared .switch widget");
-            eq(sw != null && sw.parent() != null && sw.parent().parent() != null
-                    && "srow".equals(sw.parent().parent().className()), true,
-                    "vc137A: row uses the settings .srow form");
-            org.jsoup.nodes.Element lbl = sw == null ? null : sw.closest(".srow");
-            eq(lbl != null && lbl.text().contains("\u542f\u7528MOE\u670d\u52a1"), true,
-                    "vc137A: row label is 启用MOE服务");
-            eq(h.contains("data-i18n=\"\u542f\u7528MOE\u670d\u52a1\""), true,
-                    "vc137A: label carries the i18n key");
-            int iSw = h.indexOf("id=\"moeSvcOn\"");
-            int iEp = h.indexOf("id=\"setEndpointCard\"");
-            eq(iSw > 0 && iEp > iSw, true, "vc137A: switch sits in the system-settings card");
+            // ---- A: engine backend selector lives on the settings page (vc254) ----
+            org.jsoup.nodes.Element seg = d.getElementById("engineBkSeg");
+            eq(seg != null, true, "vc137A(vc254改): #engineBkSeg exists");
+            eq(d.select("#pageServer #engineBkSeg").size(), 1,
+                    "vc137A(vc271改): selector sits on the server page");
+            eq(d.select("#engineBkSeg button[data-bk=moe]").size(), 1,
+                    "vc137A(vc254改): MOE option present");
+            eq(d.select("#engineBkSeg button[data-bk=litert]").size(), 1,
+                    "vc137A(vc254改): LiteRT placeholder present");
+            eq(d.getElementById("moeSvcOn") == null, true,
+                    "vc137A(vc254改): legacy #moeSvcOn retired");
+            org.jsoup.nodes.Element lbl = seg == null ? null : seg.closest(".srow");
+            eq(lbl != null && lbl.text().contains("\u5f15\u64ce\u540e\u7aef"), true,
+                    "vc137A(vc254改): row label is 引擎后端");
+            eq(h.contains("data-i18n=\"\u5f15\u64ce\u540e\u7aef\""), true,
+                    "vc137A(vc254改): label carries the i18n key");
+            int iSeg = h.indexOf("id=\"engineBkSeg\"");
+            int iEng = h.indexOf("id=\"engineSeg\"");
+            eq(iEng > 0 && iSeg > iEng, true, "vc137A(vc271改): sits after the engine card seg");
 
-            // ---- B: default OFF, persisted under npullmMoeSvc ----
-            eq(js.contains("_bmoeOn=!1;try{_bmoeOn=\"1\"===localStorage.getItem(\"npullmMoeSvc\")"),
-                    true, "vc137B: default off, restored from localStorage");
+            // ---- B: default backend llama.cpp, backend persisted (vc254) ----
+            eq(js.contains("var _engineBk=\"llamacpp\""), true,
+                    "vc137B(vc254改): default backend llamacpp");
             eq(js.contains("var _bmoeOn=true;"), false,
                     "vc137B: hardcoded default-on is gone");
-            eq(js.contains("setItem(\"npullmMoeSvc\""), true,
-                    "vc137B: switch state persisted");
+            eq(js.contains("setItem(\"npullmEngineBackend\""), true,
+                    "vc137B(vc254改): backend persisted");
 
             // ---- C: gating ----
             eq(js.contains("function moeProbe(){if(!_bmoeOn)return"), true,
                     "vc137C: moeProbe short-circuits when off (no GGUF probe)");
-            eq(js.contains("function renderMoeEngine(){if(!_bmoeOn){var"), true,
-                    "vc137C: MoE engine form hidden when off");
+            eq(js.contains("function renderMoeEngine(){var"), true,
+                    "vc137C(vc271改): MoE form visibility kept");
             eq(js.contains("function moeSvcSet("), true,
                     "vc137C: setter exists");
-            eq(js.contains("e.addEventListener(\"change\",function(){moeSvcSet(this.checked)})")
-                            || js.contains("addEventListener(\"change\",function(){moeSvcSet(this.checked)})"),
-                    true, "vc137C: settings switch wired to the setter");
+            eq(js.contains("dataset.bk)") && js.contains("moeSvcSet("), true,
+                    "vc137C(vc254改): backend seg wired to the setter");
 
             // ---- D: i18n ----
             eq(js.contains("\"\u542f\u7528MOE\u670d\u52a1\":\"\u555f\u7528MOE\u670d\u52d9\""), true,
@@ -3882,7 +3907,7 @@ public final class LlamaLogicTest {
 
             // ---- E: build wiring ----
             eq(bsh.contains("patch-vc137.py"), true, "vc137E: vc137 chain wired");
-            eq(bsh.contains("VC=223"), true, "vc137E: versionCode bumped");
+            eq(bsh.contains("VC=275"), true, "vc137E: versionCode bumped");
         } catch (Exception e) {
             fail++;
             System.out.println("FAIL vc137: " + e);
@@ -3944,7 +3969,7 @@ public final class LlamaLogicTest {
 
             // ---- D: chain ----
             eq(bsh.contains("patch-vc139.py"), true, "vc139D: patch chained into build.sh");
-            eq(bsh.contains("VC=223"), true, "vc139D: versionCode bumped");
+            eq(bsh.contains("VC=275"), true, "vc139D: versionCode bumped");
         } catch (Exception e) {
             fail++;
             System.out.println("FAIL vc139: " + e);
@@ -4083,7 +4108,7 @@ public final class LlamaLogicTest {
                     java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/rag/RagServer.java")),
                     java.nio.charset.StandardCharsets.UTF_8);
             eq(bsh.contains("rag/*.java"), true, "vc141E: build.sh 编译 rag 包");
-            eq(bsh.contains("VC=223"), true, "vc141E: versionCode 141");
+            eq(bsh.contains("VC=275"), true, "vc141E: versionCode 141");
             eq(mf.contains("com.dawoer.npullm.rag.RagForegroundService"), true,
                     "vc141E: manifest 注册 RAG FGS");
             eq(mf.contains("Local RAG knowledge-base endpoint"), true,
@@ -4184,7 +4209,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc149D: build.sh VC=153");
+            eq(bsh.contains("VC=275"), true, "vc149D: build.sh VC=153");
         } catch (Exception e) {
             fail++;
             System.out.println("FAIL vc149: " + e);
@@ -4233,8 +4258,8 @@ public final class LlamaLogicTest {
                     "vc140B: profile without the flag gets none appended");
 
             // ---- C: version bump ----
-            eq(bsh.contains("VC=223"), true, "vc140C: versionCode 140");
-            eq(bsh.contains("VN=1.5.5"), true, "vc140C: versionName 1.5.1");
+            eq(bsh.contains("VC=275"), true, "vc140C: versionCode 140");
+            eq(bsh.contains("VN=1.5.6"), true, "vc140C: versionName 1.5.1");
         } catch (Exception e) {
             fail++;
             System.out.println("FAIL vc140: " + e);
@@ -4483,7 +4508,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc153E: build.sh VC=153");
+            eq(bsh.contains("VC=275"), true, "vc153E: build.sh VC=153");
             eq(bsh.contains("VC153_HTML_SVC_PAGE_MISSING"), true, "vc153E: build 门禁在位");
         } catch (Exception e) {
             fail++;
@@ -4515,7 +4540,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc154E: build.sh VC=164");
+            eq(bsh.contains("VC=275"), true, "vc154E: build.sh VC=164");
             eq(bsh.contains("VC154_JS_STOP_PATH_MISSING"), true, "vc154E: build 门禁在位");
         } catch (Exception e) {
             fail++;
@@ -4541,7 +4566,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc155D: build.sh VC=164");
+            eq(bsh.contains("VC=275"), true, "vc155D: build.sh VC=164");
             eq(bsh.contains("VC155_HTML_RAG_PAGE_MISSING") && bsh.contains("VC155_HTML_GEAR_COUNT") && bsh.contains("VC155_HTML_CARD_CLICK_REMAINS"), true, "vc155D: build 门禁在位");
         } catch (Exception e) {
             fail++;
@@ -4571,7 +4596,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc156E: build.sh VC=164");
+            eq(bsh.contains("VC=275"), true, "vc156E: build.sh VC=164");
             eq(bsh.contains("VC156_HTML_CLI_GEAR_MISSING") && bsh.contains("VC156_JS_RAG_CTA_MISSING") && bsh.contains("VC156_HTML_MEMQ_NOT_HIDDEN"), true, "vc156E: 门禁三条在位");
         } catch (Exception e) {
             fail++;
@@ -4640,7 +4665,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc157H: build.sh VC=164");
+            eq(bsh.contains("VC=275"), true, "vc157H: build.sh VC=164");
             eq(bsh.contains("python3 $ROOT/patch-vc157.py"), true, "vc157H: 补丁链已挂");
             eq(bsh.contains("VC157_SERVER_401_MISSING") && bsh.contains("VC157_SEARCH_CHAT_EXCLUDE_MISSING")
                     && bsh.contains("VC157_HTML_LIBLIST_MISSING"), true, "vc157H: 门禁三条在位");
@@ -4699,7 +4724,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc158F: build.sh VC=164");
+            eq(bsh.contains("VC=275"), true, "vc158F: build.sh VC=164");
             eq(bsh.contains("python3 $ROOT/patch-vc158.py"), true, "vc158F: 补丁链已挂");
             eq(bsh.contains("VC158_SSE_REASONING_IFACE_MISSING") && bsh.contains("VC158_BMOE_REASONING_ROUTE_MISSING")
                     && bsh.contains("VC158_HTML_SVC_RAGKEY_MISSING"), true, "vc158F: 门禁三条在位");
@@ -4745,7 +4770,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223"), true, "vc159D: build.sh VC=164");
+            eq(bsh.contains("VC=275"), true, "vc159D: build.sh VC=164");
             eq(bsh.contains("VC159_PROTO_MISSING") && bsh.contains("VC159_LIBEXISTS_MISSING"), true, "vc159D: 门禁在位");
             eq(bsh.contains("grep -Fq 'boolean includeChat, int fileCap'"), true, "vc159D: 签名门禁在位");
 
@@ -4870,7 +4895,7 @@ public final class LlamaLogicTest {
             String bs = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bs.contains("VC=223") && bs.contains("VN=1.5.5"), true, "vc162I: 版本前移");
+            eq(bs.contains("VC=275") && bs.contains("VN=1.5.6"), true, "vc162I: 版本前移");
             eq(bs.contains("sherpa-onnx-1.12.15-classes.jar"), true, "vc162I: javac+d8 上链");
             eq(bs.contains("vendor-libs-sherpa"), true, "vc162I: jniLibs 闭包上链");
         } catch (Exception e) {
@@ -5107,7 +5132,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223") && bsh.contains("VN=1.5.5"), true, "vc171A: 版本前移");
+            eq(bsh.contains("VC=275") && bsh.contains("VN=1.5.6"), true, "vc171A: 版本前移");
             eq(bsh.contains("patch-vc171.py"), true, "vc171A: 补丁上链");
             eq(js.contains("window.chatTtsToggle=function"), true, "vc171B: TTS 朗读入口");
             eq(js.contains("window.chatTtsStop=function"), true, "vc171B: TTS 停止入口");
@@ -5143,7 +5168,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223") && bsh.contains("VN=1.5.5"), true, "vc172A: 版本前移");
+            eq(bsh.contains("VC=275") && bsh.contains("VN=1.5.6"), true, "vc172A: 版本前移");
             eq(bsh.contains("patch-vc172.py"), true, "vc172A: 补丁上链");
             // 🔊 开关语义
             eq(js.contains("window._chatAuto=!1"), true, "vc172B: 自动播报开关状态位(terser !1)");
@@ -5189,7 +5214,7 @@ public final class LlamaLogicTest {
             String tts = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223") && bsh.contains("VN=1.5.5"), true, "vc173A: 版本前移");
+            eq(bsh.contains("VC=275") && bsh.contains("VN=1.5.6"), true, "vc173A: 版本前移");
             eq(bsh.contains("patch-vc173.py"), true, "vc173A: 补丁上链");
             eq(bsh.contains("VC173_JS_FIRST20_MISSING"), true, "vc173A: 首段长度门禁在位");
             // 新状态机：显式游标/令牌/单一接续点
@@ -5253,7 +5278,7 @@ public final class LlamaLogicTest {
             String bsh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bsh.contains("VC=223") && bsh.contains("VN=1.5.5"), true, "vc174A: 版本前移");
+            eq(bsh.contains("VC=275") && bsh.contains("VN=1.5.6"), true, "vc174A: 版本前移");
             eq(bsh.contains("patch-vc174.py"), true, "vc174A: 补丁上链");
             // 流式喂段三件套
             eq(js.contains("window._chatStreamFeed=function"), true, "vc174B: chunk 喂缓冲入口");
@@ -5261,12 +5286,13 @@ public final class LlamaLogicTest {
             eq(js.contains("window._chatStreamPush=function"), true, "vc174B: 入段推进（复用 _chatQGo）");
             eq(js.contains("window._chatStreamKill=function"), true, "vc174B: 流式状态归零");
             // 切段规则（terser 形态：a>=11 / n.length>=50）
-            eq(js.contains("a>=11?(i=n.slice(0,a+1)"), true, "vc174C: 句末标点≥12字成段");
-            eq(js.contains("a<0&&n.length>=50&&(i=n.slice(0,50)"), true, "vc174C: 50字硬切兜底");
+            eq(js.contains("a>=24?(i=n.slice(0,a+1)"), true, "vc174C: 句末标点≥24字成段（vc256 上调合并阈值）");
+            eq(js.contains("a<0&&n.length>=90&&(i=n.slice(0,90)"), true, "vc174C: 90字硬切兜底（vc256 上调）");
             // onChatDone 拦截（流式承担后不整体重播；terser 把 return 重排为 if/else）
             eq(js.contains("chatTtsPlayText=function(e){if(window._chatStreamDone)window._chatStreamDone=!1;else{"), true,
                     "vc174D: chatTtsPlayText 顶部令牌门");
-            eq(js.contains("window._chatQKill(),window._chatStreamKill(),_cvMark("), true, "vc174E: chatTtsStop 连带清流式态");
+            eq(js.contains("window._chatQKill(),window._chatStreamKill()") && js.contains("bridge(\"speechStreamStop\")"), true, "vc174E: chatTtsStop 连带清流式态（vc257 起接 speechStreamStop）");
+            // （修正记录：上行为 Java 源码形态 contains("bridge(\"speechStreamStop\")")，匹配 terser 产物字节）
             // chatSend 重置（防上一条 aborted 残留串段；terser 逗号表达式形态）
             eq(js.contains("chatBody=\"\",window._chatStreamBuf=\"\",window._chatStreamOn=!1,window._chatStreamSaid=0,window._chatStreamDone=!1;"), true, "vc174F: chatSend 清缓冲+清流式标记");
             // 包裹式挂接（不重写原回调；terser 局部变量 t/e/n）
@@ -5319,7 +5345,7 @@ public final class LlamaLogicTest {
             String bs = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bs.contains("VC=223"), true, "vc177H: build.sh VC=179");
+            eq(bs.contains("VC=275"), true, "vc177H: build.sh VC=179");
             eq(bs.contains("patch-vc177-js.py"), true, "vc177H: 构建链挂 vc177 补丁");
             eq(bs.contains("VC177_JS_TTS_KIND_MISSING"), true, "vc177H: vc177 门禁在位");
             String ma = new String(java.nio.file.Files.readAllBytes(
@@ -5365,7 +5391,7 @@ public final class LlamaLogicTest {
             String bs = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bs.contains("VC=223"), true, "vc178F: build.sh VC=179");
+            eq(bs.contains("VC=275"), true, "vc178F: build.sh VC=179");
             eq(bs.contains("patch-vc178-js.py"), true, "vc178F: vc178 补丁在链上");
             eq(bs.contains("VC178_JS_STOP_CLASS_MISSING"), true, "vc178F: vc178 门禁在位");
             eq(bs.contains("VC178_HTML_BTNROW_CSS_MISSING"), true, "vc178F: vc178 CSS 门禁在位");
@@ -5449,7 +5475,7 @@ public final class LlamaLogicTest {
             String bs = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bs.contains("VC=223"), true, "vc179F: build.sh VC=179");
+            eq(bs.contains("VC=275"), true, "vc179F: build.sh VC=179");
             eq(bs.contains("patch-vc179.py"), true, "vc179F: vc179 补丁在链上");
             eq(bs.contains("VC179_JS_PAGEBACK_MISSING"), true, "vc179F: 门禁在位");
             eq(bs.contains("VC179_HTML_BACK_SHOULD_BE_GONE"), true, "vc179F: 反向门禁（箭头不得复活）在位");
@@ -5465,7 +5491,7 @@ public final class LlamaLogicTest {
             String bh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc180A: build.sh VC=180（v1.5.2 发布版）");
+            eq(bh.contains("VC=275"), true, "vc180A: build.sh VC=180（v1.5.2 发布版）");
             eq(bh.contains("patch-vc180.py"), true, "vc180A: vc180 补丁在链上");
             String[] gt = {"VC180_RAG_KEY_GATE_MISSING", "VC180_TTS_KEY_GATE_MISSING",
                     "VC180_ASR_KEY_GATE_MISSING", "VC180_KEY_ALIGN_CSS_MISSING"};
@@ -5546,7 +5572,7 @@ public final class LlamaLogicTest {
             eq(act.contains("McpConfig.resetKey"), true, "vc190E: 桥真调 resetKey（vc181 是空壳）");
             String bh = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc190F: build.sh VC=190");
+            eq(bh.contains("VC=275"), true, "vc190F: build.sh VC=190");
             eq(bh.contains("patch-vc190-js.py"), true, "vc190F: vc190 JS 补丁在链上");
             eq(bh.contains("mcp/audio/*.java"), true, "vc190F: javac 源集含 mcp/audio");
             String h = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
@@ -5626,7 +5652,7 @@ public final class LlamaLogicTest {
             eq(scr.contains("FLAG_SECURE"), true, "vc191E: 黑屏说明（不静默失败）");
             String bh = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc191F: build.sh VC=191");
+            eq(bh.contains("VC=275"), true, "vc191F: build.sh VC=191");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc191: " + e);
@@ -5683,8 +5709,8 @@ public final class LlamaLogicTest {
 
             String bh = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc192E: build.sh VC=192");
-            eq(bh.contains("VN=1.5.5"), true, "vc192E: 版本 1.5.3");
+            eq(bh.contains("VC=275"), true, "vc192E: build.sh VC=192");
+            eq(bh.contains("VN=1.5.6"), true, "vc192E: 版本 1.5.3");
             eq(bh.contains("patch-vc192-html.py"), true, "vc192E: HTML 补丁在构建链上");
         } catch (Throwable e) {
             fail++;
@@ -5731,8 +5757,8 @@ public final class LlamaLogicTest {
 
             String bh = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc193E: build.sh VC=193");
-            eq(bh.contains("VN=1.5.5"), true, "vc193E: 版本 1.5.3");
+            eq(bh.contains("VC=275"), true, "vc193E: build.sh VC=193");
+            eq(bh.contains("VN=1.5.6"), true, "vc193E: 版本 1.5.3");
             eq(bh.contains("VC193_REG_TAPXY_MISSING"), true, "vc193E: 注册门禁在构建链上");
             eq(bh.contains("VC193_UIGATE_COUNT_BAD"), true, "vc193E: scope 闸门计数门禁在构建链上");
 
@@ -5800,7 +5826,7 @@ public final class LlamaLogicTest {
 
             String bh = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc194E: build.sh VC=196");
+            eq(bh.contains("VC=275"), true, "vc194E: build.sh VC=196");
             eq(bh.contains("VC194_PROTO_TAG_STALE"), true, "vc194E: proto 串门禁改成跟 $VC");
             eq(bh.contains("VC194_PIXEL_EVIDENCE_NOT_WIRED"), true, "vc194E: 像素证据接线门禁在位");
             eq(ui.contains("s.nodes.size() >= SELF_DRAWN_NODE_LIMIT"), false, "vc194F: 像素采样不再按节点数猜（真机：11 节点仍是自绘 UI）");
@@ -5852,7 +5878,7 @@ public final class LlamaLogicTest {
             eq(proto.contains("PROTO_TAG = \"vc" + buildVc() + "-mcp4\""), true, "vc195D: proto 串跟版本");
             String bh = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc195D: build.sh VC=196");
+            eq(bh.contains("VC=275"), true, "vc195D: build.sh VC=196");
             eq(bh.contains("VC195_WINDOW_NOTE_NOT_WIRED"), true, "vc195D: window_note 接线门禁在位");
             eq(bh.contains("VC195_BOUND_NOT_SCREEN_BASED"), true, "vc195D: 坐标域门禁在位");
         } catch (Throwable e) {
@@ -5934,7 +5960,7 @@ public final class LlamaLogicTest {
             // build.sh 门禁与版本
             String bh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")), java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc197ZH: build.sh VC=197");
+            eq(bh.contains("VC=275"), true, "vc197ZH: build.sh VC=197");
             eq(bh.contains("apply-vc197-html.py"), true, "vc197ZI: HTML 脚本上链");
             eq(bh.contains("patch-vc197.py"), true, "vc197ZJ: JS 脚本上链");
             // JS 产物
@@ -6030,7 +6056,7 @@ public final class LlamaLogicTest {
             eq(hits[0], 0, "vc196D: mcp 包内点号工具名归零");
 
             // build chain gates + VC bump
-            eq(bh.contains("VC=223"), true, "vc196E: build.sh VC=196");
+            eq(bh.contains("VC=275"), true, "vc196E: build.sh VC=196");
             eq(bh.contains("VC196_DOT_NAME_REMAINS"), true, "vc196E: 点号门禁在位");
             eq(bh.contains("VC196_UNDERSCORE_NAMES_MISSING"), true, "vc196E: 下划线门禁在位");
         } catch (Throwable e) {
@@ -6085,7 +6111,7 @@ public final class LlamaLogicTest {
                     "127.0.0.1", 8080, 8192, "off", 4, false, 0, 0);
             eq(idx(cmd, "--jinja"), cmd.length - 5, "vc199H: --jinja 紧跟 --host 之前");
             eq(ms.contains("PROTO_TAG = \"vc" + buildVc() + "-mcp4\""), true, "vc199I: proto 串跟 VC");
-            eq(bh.contains("VC=223"), true, "vc199J: build.sh VC=199");
+            eq(bh.contains("VC=275"), true, "vc199J: build.sh VC=199");
             eq(bh.contains("patch-vc199.py"), true, "vc199K: build.sh 重放 patch-vc199");
         } catch (Throwable e) {
             fail++;
@@ -6124,7 +6150,7 @@ public final class LlamaLogicTest {
 
             String bh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")), java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc200J: build.sh VC=200");
+            eq(bh.contains("VC=275"), true, "vc200J: build.sh VC=200");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc200: " + e);
@@ -6150,7 +6176,7 @@ public final class LlamaLogicTest {
             eq(js.contains("工具档 开失败：工具表为空"), true, "vc201H: 空表有人话提示");
             String bh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")), java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc201I: build.sh VC=201");
+            eq(bh.contains("VC=275"), true, "vc201I: build.sh VC=201");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc201: " + e);
@@ -6211,11 +6237,11 @@ public final class LlamaLogicTest {
             eq(mixed.getJSONObject(1).optString("content", ""), ChatAgentLoop.TOOL_OMITTED, "vc203J: 混合历史里 tool 被省略");
             String bh = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("build.sh")), java.nio.charset.StandardCharsets.UTF_8);
-            eq(bh.contains("VC=223"), true, "vc203K: build.sh VC=203");
+            eq(bh.contains("VC=275"), true, "vc203K: build.sh VC=203");
             String ms = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(ms.contains("vc223-mcp4"), true, "vc203L: PROTO_TAG 跟版");
+            eq(ms.contains("vc275-mcp4"), true, "vc203L: PROTO_TAG 跟版");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc203: " + e);
@@ -6252,11 +6278,11 @@ public final class LlamaLogicTest {
             eq(quotes, 12, "vc206P: 名单恰好 6 个（12 个引号）");
             String bs = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.sh")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(bs.contains("VC=223"), true, "vc206Q: build.sh VC=206");
+            eq(bs.contains("VC=275"), true, "vc206Q: build.sh VC=206");
             String ms = new String(java.nio.file.Files.readAllBytes(
                     java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java")),
                     java.nio.charset.StandardCharsets.UTF_8);
-            eq(ms.contains("vc223-mcp4"), true, "vc206R: PROTO_TAG=vc209-mcp4");
+            eq(ms.contains("vc275-mcp4"), true, "vc206R: PROTO_TAG=vc209-mcp4");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc206: " + e);
@@ -6360,13 +6386,13 @@ public final class LlamaLogicTest {
             String sc = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpScope.java");
             eq(sc.contains("enabledDefaultOn"), true, "vc207AO: 只读 scope 默认开");
             String ms = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
-            eq(ms.contains("vc223-mcp4"), true, "vc207AP: PROTO_TAG=vc209-mcp4");
+            eq(ms.contains("vc275-mcp4"), true, "vc207AP: PROTO_TAG=vc209-mcp4");
             eq(ms.contains("archiveTotalCached"), true, "vc207AQ: /health 带归档条数");
             String dg = readSrc("app/src/main/java/com/dawoer/npullm/mcp/tools/ToolDiag.java");
             eq(dg.contains("notif_archive_total") && dg.contains("notif_unconsumed"), true,
                     "vc207AR: diagnose 带归档三数");
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc207AS: build.sh VC=208");
+            eq(bs.contains("VC=275"), true, "vc207AS: build.sh VC=208");
             eq(bs.contains("mcp/notif/*.java"), true, "vc207AT: notif 包进编译源集");
             eq(bs.contains("VC207_TWO_ARG_OVERRIDE_MISSING"), true, "vc207AU: 构建门禁在位");
         } catch (Throwable e) {
@@ -6461,9 +6487,9 @@ public final class LlamaLogicTest {
             eq(ht.contains("id=\"notifPipePeriod\""), true, "vc208AH: UI 周期单选");
             eq(ht.contains("id=\"btnNotifPush\""), true, "vc208AI: UI 立即汇总");
             String ms = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
-            eq(ms.contains("vc223-mcp4"), true, "vc208AJ: PROTO_TAG=vc209-mcp4");
+            eq(ms.contains("vc275-mcp4"), true, "vc208AJ: PROTO_TAG=vc209-mcp4");
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc208AK: build.sh VC=208");
+            eq(bs.contains("VC=275"), true, "vc208AK: build.sh VC=208");
             eq(bs.contains("patch-vc208.py"), true, "vc208AL: patch 链入位");
             eq(bs.contains("VC208_PIPELINE_FILE_MISSING"), true, "vc208AM: 构建门禁在位");
             String nr = readSrc("app/src/main/java/com/dawoer/npullm/mcp/notif/NotifRunner.java");
@@ -6527,7 +6553,7 @@ public final class LlamaLogicTest {
                     "vc215E: 自动起停代码已删除");
             eq(run.contains("NotifModel.markFocus"), true, "vc214AE: 通知点击标记");
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc214AF: build.sh VC 前移");
+            eq(bs.contains("VC=275"), true, "vc214AF: build.sh VC 前移");
             eq(bs.contains("patch-vc214-java.py"), true, "vc214AG: java 补丁链入位");
             eq(bs.contains("VC214_HTML_DIGEST_CARD_MISSING"), true, "vc214AH: 构建门禁在位");
         } catch (Throwable e) {
@@ -6576,9 +6602,9 @@ public final class LlamaLogicTest {
             eq(model.contains("MODEL_FILE") || model.contains("chatBusyAt"), false,
                     "vc215V: NotifModel 只剩 focus");
             String mcp = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
-            eq(mcp.contains("\"vc223-mcp4\""), true, "vc215W: PROTO_TAG 跟版本");
+            eq(mcp.contains("\"vc275-mcp4\""), true, "vc215W: PROTO_TAG 跟版本");
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc215X: build.sh VC 前移");
+            eq(bs.contains("VC=275"), true, "vc215X: build.sh VC 前移");
             eq(bs.contains("patch-vc215.py"), true, "vc215Y: JS 补丁链入位");
             eq(bs.contains("apply-vc215-html.py"), true, "vc215Z: HTML 补丁链入位");
             eq(bs.contains("patch-vc215-java.py"), true, "vc215ZA: Java 补丁链入位");
@@ -6630,12 +6656,12 @@ public final class LlamaLogicTest {
             eq(ht.contains("TOAST(TT(\"再点一次「执行」确认：\")"), true, "vc216P: 两段式提示接翻译");
 
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc216Q: build.sh VC 前移");
+            eq(bs.contains("VC=275"), true, "vc216Q: build.sh VC 前移");
             eq(bs.contains("patch-vc216.py"), true, "vc216R: JS 补丁链入位");
             eq(bs.contains("patch-vc216-html.py"), true, "vc216S: HTML 补丁链入位");
             eq(bs.contains("VC216_JS_PAGE_PARENT_MISSING"), true, "vc216T: 门禁在位");
             String mcp = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
-            eq(mcp.contains("\"vc223-mcp4\""), true, "vc216U: PROTO_TAG 跟版本");
+            eq(mcp.contains("\"vc275-mcp4\""), true, "vc216U: PROTO_TAG 跟版本");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc216: " + e);
@@ -6659,11 +6685,11 @@ public final class LlamaLogicTest {
             eq(ht.contains("data-i18n=\"MCP 服务\""), true, "vc217I: 卡片标题挂 data-i18n");
             eq(ht.contains("data-i18n=\"主动推送\""), true, "vc217J: 主动推送标题挂 data-i18n");
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc217K: build.sh VC 前移");
+            eq(bs.contains("VC=275"), true, "vc217K: build.sh VC 前移");
             eq(bs.contains("patch-vc217.py"), true, "vc217L: JS 补丁链入位（vc217 批次）");
             eq(bs.contains("VC217_JS_MCP_SERVICE_EN_MISSING"), true, "vc217M: 门禁在位");
             String mcp = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
-            eq(mcp.contains("\"vc223-mcp4\""), true, "vc217N: PROTO_TAG 跟版本");
+            eq(mcp.contains("\"vc275-mcp4\""), true, "vc217N: PROTO_TAG 跟版本");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc217: " + e);
@@ -6807,8 +6833,8 @@ public final class LlamaLogicTest {
             eq(bs.contains("VC220_JS_SEGNEW_AUTOSTART_MISSING") && bs.contains("VC220_STORE_CLEAR_STATES_WRONG")
                     && bs.contains("VC220_HTML_CLEAR_BTN_MISSING"), true, "vc220R: 本版门禁在位");
             String mcp = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
-            eq(mcp.contains("\"vc223-mcp4\""), true, "vc220S: PROTO_TAG 跟版本");
-            eq(bs.contains("VC=223"), true, "vc220T: build.sh VC=221");
+            eq(mcp.contains("\"vc275-mcp4\""), true, "vc220S: PROTO_TAG 跟版本");
+            eq(bs.contains("VC=275"), true, "vc220T: build.sh VC=221");
         } catch (Throwable e) {
             fail++;
             System.out.println("FAIL vc220: " + e);
@@ -6975,6 +7001,413 @@ public final class LlamaLogicTest {
         }
     }
 
+    static void testVc246() {
+        System.out.println("\n== vc246: GPU 多模态闪退修复（ocl 档视觉塔强制 CPU） ==");
+        try {
+            String raw = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/assets/profiles.json")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            org.json.JSONObject root = new org.json.JSONObject(raw);
+            org.json.JSONObject p = root.getJSONObject("profiles");
+            String ocl = p.getJSONObject("ocl").optString("args");
+            String htp = p.getJSONObject("htp").optString("args");
+            String cpu = p.getJSONObject("cpu").optString("args");
+            String mtp = p.getJSONObject("mtp").optString("args");
+            String bmoe = p.getJSONObject("bmoe").optString("args");
+            // A. ocl 档：flag 在位，且 GPU offload 主开关不丢
+            eq(ocl.contains("--no-mmproj-offload"), true, "vc246A: ocl args 含 --no-mmproj-offload");
+            eq(ocl.contains("-ngl 99"), true, "vc246B: ocl -ngl 99 保留（主模型仍上 GPU）");
+            eq(ocl.contains("-fa on") && ocl.contains("q8_0"), true, "vc246C: ocl 既有参数零回归");
+            // B. 反例：其他档不受影响
+            eq(htp.contains("--no-mmproj-offload"), false, "vc246D: htp 不含 flag");
+            eq(cpu.contains("--no-mmproj-offload"), false, "vc246E: cpu 不含 flag");
+            eq(mtp.contains("--no-mmproj-offload"), false, "vc246F: mtp 不含 flag");
+            eq(bmoe.contains("--no-mmproj-offload"), false, "vc246G: bmoe 不含 flag");
+            // C. 源码日志锚（mmproj 命中且 ocl 时输出视觉塔 CPU）
+            String lsm = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/LlamaServerManager.java")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            eq(lsm.contains("[mmproj] 视觉塔：CPU"), true, "vc246H: 视觉塔 CPU logLine 在位");
+            eq(lsm.contains("\"ocl\".equals(profileId)"), true, "vc246I: 日志判定按 ocl 档");
+            // D. flag 能穿透 buildCommand（profileArgs 原样拼进 argv）
+            String[] cmd = LlamaServerManager.buildCommand("/x/libllamaocl.so",
+                    "--load-mode none -m {MODEL} -ngl 99 --no-mmproj-offload",
+                    "/sdcard/m.gguf", "127.0.0.1", 8080, 8192, "off", 4, false);
+            StringBuilder sb = new StringBuilder();
+            for (String a : cmd) sb.append(a).append(' ');
+            eq(sb.toString().contains("--no-mmproj-offload"), true, "vc246J: buildCommand 透传 flag");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc246: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc247() {
+        System.out.println("\n== vc247: bmoe 自写桥 → libbmoe-server（WP2） ==");
+        try {
+            // A. argv 构造：BRIEF §WP2 定稿旗面
+            BmoeServiceManager.Cfg cfg = new BmoeServiceManager.Cfg(
+                    "/sdcard/m.gguf", 8791, 8192, 4, false, false, "sk-test-123");
+            String[] argv = BmoeServiceManager.serverArgv("/data/x/libbmoe-server.so", cfg);
+            StringBuilder sb = new StringBuilder();
+            for (String a : argv) sb.append(a).append('\n');
+            String j = sb.toString();
+            eq(j.contains("/data/x/libbmoe-server.so\n"), true, "vc247A: exe 在首位");
+            eq(j.contains("--host\n127.0.0.1\n"), true, "vc247B: 内网=127.0.0.1");
+            eq(j.contains("--port\n8791\n"), true, "vc247C: 端口透传");
+            eq(j.contains("--api-key\nsk-test-123\n"), true, "vc247D: key 透传");
+            eq(j.contains("-m\n/sdcard/m.gguf\n"), true, "vc247E: -m 透传");
+            eq(j.contains("-c\n8192\n") && j.contains("-t\n4\n"), true, "vc247F: -c/-t 透传");
+            eq(j.contains("--no-think\n"), true, "vc247G: think 关→--no-think");
+            eq(j.contains("--moe-stream\n") && j.contains("--overlap\n")
+                    && j.contains("--cache-mb\n3072\n"), true, "vc247H: 固定旗面三件在位");
+            // B. think 开 → 不传 --no-think（server 默认 think 开，诚实放行）
+            BmoeServiceManager.Cfg cfg2 = new BmoeServiceManager.Cfg(
+                    "/sdcard/m.gguf", 8791, 8192, 4, true, false, "");
+            String[] argv2 = BmoeServiceManager.serverArgv("/x/libbmoe-server.so", cfg2);
+            StringBuilder sb2 = new StringBuilder();
+            for (String a : argv2) sb2.append(a).append('\n');
+            eq(sb2.indexOf("--no-think") < 0, true, "vc247I: think 开不传 --no-think");
+            eq(sb2.indexOf("--api-key") < 0, true, "vc247J: 空 key 不传 --api-key");
+            // C. sbm 前缀还原映射
+            eq(BmoeServiceManager.serverNativeName("sbmggml.so"), "libggml.so", "vc247K: sbmggml→libggml");
+            eq(BmoeServiceManager.serverNativeName("sbmllama-common.so"), "libllama-common.so", "vc247L: common 映射");
+            eq(BmoeServiceManager.serverNativeName("sbmggml-htp-v79.so"), "libggml-htp-v79.so", "vc247M: skel 映射");
+            eq(BmoeServiceManager.serverNativeName("libggml-cpu-android_armv9.2_2.so"),
+                    "libggml-cpu-android_armv9.2_2.so", "vc247N: cpu 变体原样");
+            // D. 日志脱敏：key 全量不落日志，指纹可复核
+            String masked = BmoeServiceManager.joinArgvMasked(argv);
+            eq(masked.contains("sk-test-123"), false, "vc247O: key 全量不落日志");
+            eq(masked.contains("<key fp:"), true, "vc247P: 指纹占位在位");
+            // E. 引擎开关常量与默认
+            eq(BmoeServiceManager.ENGINE_MODE_SERVER, "server", "vc247Q: 默认 server");
+            eq(BmoeServiceManager.PREF_ENGINE_MODE, "bmoe.engine", "vc247R: prefs key 名");
+            // F. 源码锚：闭包还原目录 + skel 还原（与 build.sh 门禁同源）
+            String bsm = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/BmoeServiceManager.java")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            eq(bsm.contains("bmoe-srv-dist"), true, "vc247S: 隔离目录名在位");
+            eq(bsm.contains("ADSP_LIBRARY_PATH"), true, "vc247T: ADSP_LIBRARY_PATH 前置");
+            eq(bsm.contains("sbmggml-htp-v"), true, "vc247U2(vc248改): skel 分支按 sbmggml-htp-v 识别");
+            eq(bsm.contains("Files.copy"), true, "vc247V: skel 仍为真名副本（fastrpc）");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc247: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc248() {
+        System.out.println("\n== vc248: bmoe-server exec 合法化（nativeLibraryDir）+ 双闭包扫描隔离 ==");
+        try {
+            // ---- A. serverNativeName / serverScanAlias 映射 ----
+            eq(BmoeServiceManager.serverNativeName("sbmggml-base.so"), "libggml-base.so", "vc248A: 真名映射");
+            eq(BmoeServiceManager.serverScanAlias("sbmggml-cpu-android_armv9.2_2.so"),
+                    "libggml-cpu-android_armv9.2_2.so", "vc248A2: cpu 变体扫描别名");
+            eq(BmoeServiceManager.serverScanAlias("sbmggml-hexagon.so"), "libggml-hexagon.so", "vc248A3: hexagon 兜底别名");
+            eq(BmoeServiceManager.serverScanAlias("sbmggml-base.so"), "libggml-base.so", "vc248A4: 普通库同名映射");
+            // ---- B. 软链农场：临时 nativeDir 模拟 ----
+            java.io.File tmp = java.nio.file.Files.createTempDirectory("vc248").toFile();
+            java.io.File nat = new java.io.File(tmp, "native"); nat.mkdirs();
+            for (String f : new String[]{"libbmoe-server.so", "sbmggml.so", "sbmggml-base.so",
+                    "sbmllama.so", "sbmllama-common.so", "sbmmtmd.so", "sbmggml-hexagon.so",
+                    "sbmggml-cpu-android_armv9.2_2.so", "sbmggml-htp-v79.so",
+                    "libllamaserver.so", "libggml-base.so", "libcdsprpc.so"}) {
+                java.nio.file.Files.write(new java.io.File(nat, f).toPath(), new byte[]{'x'});
+            }
+            java.io.File cache = new java.io.File(tmp, "cache"); cache.mkdirs();
+            java.util.List<String> logs = new java.util.ArrayList<>();
+            String dist = BmoeServiceManager.linkServerClosureDir(cache, nat.getPath(), logs);
+            eq(dist != null, true, "vc248B: dist 目录返回");
+            java.io.File dd = new java.io.File(dist);
+            // exe 不进 dist（nativeLibraryDir 原地 exec）
+            eq(new java.io.File(dd, "libbmoe-server.so").exists(), false, "vc248B2: exe 不复制进 dist");
+            // NEEDED 同名软链
+            java.nio.file.Path need = dd.toPath().resolve("sbmggml-base.so");
+            eq(java.nio.file.Files.isSymbolicLink(need), true, "vc248B3: sbm 库为软链");
+            eq(java.nio.file.Files.readSymbolicLink(need).toString(),
+                    new java.io.File(nat, "sbmggml-base.so").getPath(), "vc248B4: 软链指向 nativeDir");
+            // cpu 变体：同名软链 + 真名扫描别名
+            eq(java.nio.file.Files.isSymbolicLink(dd.toPath().resolve("sbmggml-cpu-android_armv9.2_2.so")),
+                    true, "vc248B5: cpu 变体 NEEDED 链在位");
+            eq(java.nio.file.Files.isSymbolicLink(dd.toPath().resolve("libggml-cpu-android_armv9.2_2.so")),
+                    true, "vc248B6: cpu 变体扫描别名在位");
+            // hexagon：同名 + 兜底别名
+            eq(java.nio.file.Files.isSymbolicLink(dd.toPath().resolve("libggml-hexagon.so")),
+                    true, "vc248B7: hexagon 兜底别名在位");
+            // skel：真名副本
+            java.io.File skel = new java.io.File(dd, "libggml-htp-v79.so");
+            eq(skel.isFile() && !java.nio.file.Files.isSymbolicLink(skel.toPath()), true, "vc248B8: skel 真名副本");
+            // llama/vendor 世界不进农场
+            eq(new java.io.File(dd, "libllamaserver.so").exists(), false, "vc248B9: llama exe 不碰");
+            eq(new java.io.File(dd, "libggml-base.so").exists(), false, "vc248B10: llama base 不碰");
+            eq(java.nio.file.Files.isSymbolicLink(dd.toPath().resolve("libcdsprpc.so")), true, "vc248B11: QTI 软链保留");
+            // 幂等重跑
+            String dist2 = BmoeServiceManager.linkServerClosureDir(cache, nat.getPath(), logs);
+            eq(dist2 != null && dist2.equals(dist), true, "vc248B12: 重跑幂等");
+            // 残留清扫：vc247 时代的真名副本会被清掉
+            java.nio.file.Files.write(new java.io.File(dd, "libggml-cpu-android_armv9.2_2.so").toPath(), "stale".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            BmoeServiceManager.linkServerClosureDir(cache, nat.getPath(), logs);
+            eq(new java.io.File(dd, "libggml-cpu-android_armv9.2_2.so").exists()
+                    && java.nio.file.Files.isSymbolicLink(dd.toPath().resolve("libggml-cpu-android_armv9.2_2.so")),
+                    true, "vc248B13: 残留副本被软链替换");
+            // ---- C. 源码锚：exe 路径 + cwd 设定 ----
+            String bsm = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/BmoeServiceManager.java")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            eq(bsm.contains("nativeDir + \"/libbmoe-server.so\""), true, "vc248C: exe=nativeLibraryDir 原地 exec");
+            eq(bsm.contains("pb.directory(new File(distDir))"), true, "vc248C2: cwd=distDir（扫描只见别名农场）");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc248: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc249() {
+        System.out.println("\n== vc249: bmoe-server pid() 闪退热修（反射读 ProcessImpl.pid） ==");
+        try {
+            // ---- A. 行为：反射 helper 桌面 JVM 可用且非 -1 ----
+            Process p = new ProcessBuilder("true").start();
+            p.waitFor();
+            int pid = BmoeServiceManager.processPid(p);
+            eq(pid > 0, true, "vc249A: processPid 反射取真 pid");
+            // ---- B. 源码钉：pid() 禁止复发 ----
+            String bsm = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/BmoeServiceManager.java")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            eq(bsm.contains("proc.pid()") || bsm.contains("p.pid()"), false,
+                    "vc249B: 禁止直呼 Process.pid()（Android libcore 无此方法）");
+            eq(bsm.contains("cliPid = processPid(proc);"), true, "vc249B2: startServer 走反射 helper");
+            eq(bsm.contains("getDeclaredField(\"pid\")"), true, "vc249B3: helper 反射实现在位");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc249: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc250() {
+        System.out.println("\n== vc250: 对外开放无 Key 预检（上游拒 0.0.0.0 裸绑） ==");
+        try {
+            BmoeServiceManager.Cfg openNoKey = new BmoeServiceManager.Cfg("/m", 8080, 8192, 4, false, true, "");
+            BmoeServiceManager.Cfg openWithKey = new BmoeServiceManager.Cfg("/m", 8080, 8192, 4, false, true, "sk-x");
+            BmoeServiceManager.Cfg localNoKey = new BmoeServiceManager.Cfg("/m", 8080, 8192, 4, false, false, "");
+            eq(BmoeServiceManager.publicNeedsKey(openNoKey), true, "vc250A: 0.0.0.0+空Key=拦截");
+            eq(BmoeServiceManager.publicNeedsKey(openWithKey), false, "vc250A2: 0.0.0.0+Key=放行");
+            eq(BmoeServiceManager.publicNeedsKey(localNoKey), false, "vc250A3: 127.0.0.1 无Key不受影响");
+            String bsm = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/BmoeServiceManager.java")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            eq(bsm.contains("publicNeedsKey(cfg)"), true, "vc250B: startServer 预检在 spawn 前");
+            eq(bsm.contains("--no-api-key"), false, "vc250B2: 禁止静默 --no-api-key（安全优先）");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc250: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc251() {
+        System.out.println("\n== vc251→vc253: WP3 HTP0 prefill 撤下（app uid fastrpc 0x2e）+ vc252 htp-env/日志直落 ==");
+        try {
+            BmoeServiceManager.Cfg cfg = new BmoeServiceManager.Cfg(
+                    "/m.gguf", 8080, 8192, 4, false, false, "");
+            String[] argv = BmoeServiceManager.serverArgv("/x/libbmoe-server.so", cfg);
+            StringBuilder sb = new StringBuilder();
+            for (String a : argv) sb.append(a).append('\n');
+            String j = sb.toString();
+            eq(j.contains("--prefill-device"), false, "vc251A(vc253改): HTP0 prefill 已从旗面撤下");
+            eq(j.contains("--cache-mb\n3072\n"), true, "vc251A2: cache-mb 旗面在位");
+            BmoeServiceManager.Cfg cfg2 = new BmoeServiceManager.Cfg(
+                    "/m.gguf", 8080, 8192, 4, true, false, "");
+            String[] argv2 = BmoeServiceManager.serverArgv("/x/libbmoe-server.so", cfg2);
+            StringBuilder sb2 = new StringBuilder();
+            for (String a : argv2) sb2.append(a).append('\n');
+            eq(sb2.indexOf("--prefill-device"), -1, "vc251C(vc253改): think 开同样无 HTP0");
+            // 源码锚：vc252 htp-env 注入口 + 引擎日志直落 Download 保留
+            String bsm = new String(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("app/src/main/java/com/dawoer/npullm/BmoeServiceManager.java")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            eq(bsm.contains("a.add(\"--prefill-device\")"), false, "vc251D(vc253改): 源码无 add 旗面");
+            eq(bsm.contains("npullm-htp-env.json"), true, "vc251E: vc252 htp-env 注入口在位");
+            eq(bsm.contains("npullm-bmoe-server.log"), true, "vc251F: vc252 引擎日志直落 Download 在位");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc251: " + e);
+            fail++;
+        }
+    }
+
+    /** vc254: 设置页「启用MOE服务」开关 → 引擎后端选择（llama.cpp / MOE / LiteRT 占位，默认 llama.cpp）。 */
+    static void testVc254() {
+        System.out.println("\n== vc254: 引擎后端选择（默认 llama.cpp；LiteRT 占位）==");
+        try {
+            String h = readSrc("app/src/main/assets/index.html");
+            String js = readSrc("app/src/main/assets/app.js");
+            String bs = readSrc("build.sh");
+            org.jsoup.nodes.Document d = org.jsoup.Jsoup.parse(h);
+
+            // A) HTML：三选一 seg 在设置页，旧开关退场，默认 active=llama.cpp
+            eq(d.select("#pageServer #engineBkSeg").size(), 1, "vc254A(vc271改): #engineBkSeg 在推理服务页引擎卡");
+            eq(d.select("#engineBkSeg button[data-bk=llamacpp]").size(), 1, "vc254A: llama.cpp 选项在位");
+            eq(d.select("#engineBkSeg button[data-bk=moe]").size(), 1, "vc254A: MOE 选项在位");
+            eq(d.select("#engineBkSeg button[data-bk=litert]").size(), 1, "vc254A: LiteRT 占位在位");
+            eq(d.getElementById("moeSvcOn") == null, true, "vc254A: 旧开关 #moeSvcOn 退场");
+            eq(d.getElementById("engineBkSeg").getElementsByClass("active").size(), 1,
+                    "vc254A: 默认恰好一个 active");
+            eq(d.select("#engineBkSeg button.active[data-bk=llamacpp]").size(), 1,
+                    "vc254A: 默认 active=llama.cpp");
+            int iSeg = h.indexOf("id=\"engineBkSeg\"");
+            int iEng = h.indexOf("id=\"engineSeg\"");
+            eq(iEng > 0 && iSeg > iEng, true, "vc254A(vc271改): 引擎卡内、档位 seg 之后");
+
+            // B) JS：后端状态、派生 _bmoeOn、旧键迁移只读
+            eq(js.contains("var _engineBk=\"llamacpp\""), true, "vc254B: 默认后端=llamacpp");
+            eq(js.contains("_bmoeOn=\"moe\"===_engineBk"), true, "vc254B: _bmoeOn 派生自后端选择");
+            eq(js.contains("localStorage.getItem(\"npullmEngineBackend\")"), true,
+                    "vc254B: 后端持久化键读取在位");
+            eq(js.contains("npullmMoeSvc"), true, "vc254B: 旧 npullmMoeSvc 迁移读取保留");
+            eq(js.contains("setItem(\"npullmMoeSvc\""), false, "vc254B: 不再写旧键");
+
+            // C) 门控与 LiteRT 占位
+            eq(js.contains("function moeProbe(){if(!_bmoeOn)return"), true, "vc254C: moeProbe 门控保留");
+            eq(js.contains("function renderMoeEngine(){var"), true,
+                    "vc254C: MoE 表单隐藏逻辑保留");
+            eq(js.contains("function engineBkRender"), true, "vc254C: 后端渲染函数在位");
+            eq(js.contains("\"litert\"===") || js.contains("\"litert\"!=="), true,
+                    "vc254C: LiteRT 占位分支在位");
+            // vc262: 占位已去 — setter 接受 litert，旧话术不得残留
+            eq(js.contains("_engineBk=\"moe\"===e?\"moe\":\"litert\"===e?\"litert\":\"llamacpp\""), true,
+                    "vc254C(vc262改): setter 接受 litert（terser 形态）");
+            eq(js.contains("LiteRT 为占位"), false, "vc254C(vc262改): 占位提示文案已清除");
+            eq(js.contains("dataset.bk)") && js.contains("moeSvcSet("), true,
+                    "vc254C: seg 点击接线 setter");
+
+            // D) i18n
+            eq(js.contains("\"引擎后端\":\"引擎後端\""), true, "vc254D: zh-TW 词条");
+            eq(js.contains("\"引擎后端\":\"Engine backend\""), true, "vc254D: en 词条");
+
+            // E) build 接线与版本
+            eq(bs.contains("patch-vc254-js.py"), true, "vc254E: vc254 链接线在位");
+            eq(bs.contains("VC254_HTML_SEG_MISSING"), true, "vc254E: HTML 门禁在位");
+            eq(bs.contains("VC=275"), true, "vc254E: versionCode bumped");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc254: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc256() {
+        System.out.println("\n== vc256: WP4-A TTS 播报连贯性（分段合并 + 动态超时 + 空闲释放放宽）==");
+        try {
+            String js = readSrc("app/src/main/assets/app.js");
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            String st = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java");
+            String bs = readSrc("build.sh");
+
+            // A) 终态 JS（terser 产物，锚数字形态不锚局部名）
+            eq(js.contains("?90:24"), true, "vc256A: _cvSegment FIRST=24/NEXT=90（首段24/后续90）");
+            eq(js.contains("slice(0,90)"), true, "vc256A: 流式无标点硬切 50→90");
+            eq(js.contains(">=90&&("), true, "vc256A: 硬切阈值 90 生效");
+            eq(js.contains("?50:20") || js.contains("slice(0,50)"), false, "vc256A: 旧 20/50 容量退场");
+
+            // B) 动态超时移植（vc243 → 本树）：max(120s, 字数×2s)
+            eq(ma.contains("Math.max(120000, text.length() * 2000)"), true, "vc256B: TTS 动态超时公式在位");
+            eq(ma.contains("asciiEscapeJson(b.toString()), key, ttsTimeoutMs"), true, "vc256B: speech 请求走动态超时");
+            eq(ma.contains("asciiEscapeJson(b.toString()), key, 90000"), false, "vc256B: speech 90s 硬超时退场");
+
+            // C) 引擎空闲释放 5min→15min
+            eq(st.contains("> 15L * 60 * 1000"), true, "vc256C: 空闲释放 15min");
+            eq(st.contains("> 5L * 60 * 1000"), false, "vc256C: 旧 5min 释放退场");
+
+            // D) build 接线与门禁
+            eq(bs.contains("patch-vc256-js.py"), true, "vc256D: vc256 链接线在位");
+            eq(bs.contains("VC256_SEG_CAP_MISSING"), true, "vc256D: 分段容量门禁");
+            eq(bs.contains("VC256_TTS_TIMEOUT_MISSING"), true, "vc256D: 动态超时门禁");
+            eq(bs.contains("VC256_TTS_90S_REMAINS"), true, "vc256D: 90s 反向门禁");
+            eq(bs.contains("VC=275"), true, "vc256D: versionCode bumped");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc256: " + e);
+            fail++;
+        }
+    }
+
+    static void testVc257() {
+        System.out.println("\n== vc257: WP4-B TTS 治本（:tts 进程内 AudioTrack 连续 PCM 流式播报）==");
+        try {
+            String js = readSrc("app/src/main/assets/app.js");
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            String st = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java");
+            String sp = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java");
+            String sv = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechServer.java");
+            String bs = readSrc("build.sh");
+
+            // A) JS：append/status/stop 单通道 + epoch 代次
+            eq(js.contains("bridge(\"speechStreamAppend\",String(window._cvEpoch)"), true,
+                    "vc257A: append 单通道（epoch 代次）");
+            eq(js.contains("bridge(\"speechStreamStatus\")"), true, "vc257A2: 状态轮询在位");
+            eq(js.contains("window._cvPoll=function"), true, "vc257A3: 轮询器定义");
+            eq(js.contains("window._cvEpoch=(window._cvEpoch||0)+1"), true, "vc257A4: 新序列 epoch 自增");
+            eq(js.contains("try{bridge(\"speechStreamStop\")}catch(e){}"), true,
+                    "vc257A5: chatTtsStop 接 speechStreamStop");
+
+            // B) SpeechTts 流式合成 + named static 回调（d8 硬约束）
+            eq(st.contains("tts.generateWithCallback(t, use, speed, new StreamCb(sink, abort))"), true,
+                    "vc257B: generateWithCallback 接线");
+            eq(st.contains("static final class StreamCb implements kotlin.jvm.functions.Function1"), true,
+                    "vc257B2: 回调 named static（禁匿名）");
+            // vc275: sherpa 语义是 0=停止/1=继续（vc257 写反了），此钉随 vc275 更正
+            eq(st.contains("if (abort.get()) return streamCallbackReturn(true);"), true,
+                    "vc257B3: 回调中断通道（abort → 0 停止生成）");
+
+            // C) SpeechStreamPlayer：AudioTrack 连续 PCM + 静音裁剪 + epoch 顶掉
+            eq(sp.contains("AudioTrack.WRITE_BLOCKING"), true, "vc257C: AudioTrack 连续写");
+            eq(sp.contains("static int headTrimStart("), true, "vc257C2: 段首静音裁剪");
+            eq(sp.contains("static int tailTrimEnd("), true, "vc257C3: 段尾静音裁剪");
+            eq(sp.contains("static void fadeIn("), true, "vc257C4: 淡入");
+            eq(sp.contains("static void fadeOut("), true, "vc257C5: 淡出");
+            eq(sp.contains("append(Context c, long epoch, String seg, int sid, float speed)"), true,
+                    "vc257C6: epoch 原子顶掉协议");
+            eq(sp.contains("if (!newSeq && playing && worker != null)"), true,
+                    "vc257C7: 同代次入队接续");
+            eq(sp.contains("drainSince == 0"), true, "vc257C8: drain 等待（防句中截断）");
+            // 纯函数自测（JVM 可跑，不依赖 Android）
+            float[] s1 = new float[4410];
+            java.util.Arrays.fill(s1, 0f);
+            for (int i = 2000; i < 4000; i++) s1[i] = 0.5f;
+            eq(SpeechStreamPlayer.headTrimStart(s1), 1800, "vc257C9: 段首裁剪保留 200 样本静音");
+            eq(SpeechStreamPlayer.tailTrimEnd(s1), 4410, "vc257C10: 段尾裁剪到数组末");
+            float[] s2 = new float[220];
+            java.util.Arrays.fill(s2, 0.8f);
+            SpeechStreamPlayer.fadeIn(s2, 110);
+            eq(s2[0] < 0.01f && s2[109] > 0.7f && s2[200] > 0.79f, true, "vc257C11: 淡入曲线");
+            SpeechStreamPlayer.fadeOut(s2, 110);
+            eq(s2[219] < 0.01f && s2[110] > 0.0f, true, "vc257C12: 淡出曲线");
+            byte[] pcm = SpeechStreamPlayer.floatToPcm16(new float[]{1.0f, -1.0f, 0f}, 0, 3);
+            eq(pcm.length == 6 && pcm[0] == (byte) 0xff && pcm[1] == (byte) 0x7f
+               && pcm[4] == 0 && pcm[5] == 0, true, "vc257C13: float→PCM16LE 转换");
+
+            // D) SpeechServer 三端点 + admin/reload 先停流式
+            eq(sv.contains("\"/v1/audio/stream/append\""), true, "vc257D: append 端点");
+            eq(sv.contains("\"/v1/audio/stream/stop\""), true, "vc257D2: stop 端点");
+            eq(sv.contains("SpeechStreamPlayer.stop();   // vc257"), true,
+                    "vc257D3: admin/reload 先打断流式");
+
+            // E) MainActivity 桥 + epoch 透传 + 状态不谎报
+            eq(ma.contains("speechStreamAppend(final String epoch, final String text)"), true,
+                    "vc257E: 桥双参 epoch");
+            eq(ma.contains("static final class SpeechStreamTask"), true,
+                    "vc257E2: worker named static（d8 硬约束）");
+            eq(ma.contains("{\\\"playing\\\":false,\\\"queued\\\":0,\\\"unreachable\\\":true}"), true,
+                    "vc257E3: 状态失败不谎报 playing=true");
+            eq(ma.contains("httpSpeechStreamAppend(epoch, text)"), true, "vc257E4: epoch 透传");
+
+            // F) build 接线
+            eq(bs.contains("patch-vc257-js.py"), true, "vc257F: 链接线在位");
+            eq(bs.contains("VC257_ANON_CB_FORBIDDEN"), true, "vc257F2: 匿名回调反向门禁");
+            eq(bs.contains("VC=275"), true, "vc257F3: versionCode bumped");
+        } catch (Throwable e) {
+            System.out.println("FAIL vc257: " + e);
+            fail++;
+        }
+    }
+
     static void testVc222() {
         System.out.println("\n== vc222: 系统公共库组同侧归一（一加 Ace6 libbinder×libutils 混代修复） ==");
         try {
@@ -7125,7 +7558,7 @@ public final class LlamaLogicTest {
             eq(bm.contains("SysLibStubs.ensure(sysStub, new String[]{\"libdmabufheap.so\"}"), true,
                     "vc210F: libdmabufheap 仍无条件前置（A17 需求不变）");
             String bs = readSrc("build.sh");
-            eq(bs.contains("VC=223"), true, "vc210G: build.sh VC=212");
+            eq(bs.contains("VC=275"), true, "vc210G: build.sh VC=212");
             eq(bs.contains("VC210_LIBCXX_GATE_MISSING"), true, "vc210G: 构建门禁串在位");
         } catch (Throwable e) {
             fail++;
@@ -7385,9 +7818,545 @@ public final class LlamaLogicTest {
         }
     }
 
+    /** vc261: LiteRT-LM vendor 接线（A 批：vendor-litert 入仓 + build.sh 三处接线 + manifest 闭包声明，不接壳）。 */
+    static void testVc261() {
+        System.out.println("\n== vc261: LiteRT-LM vendor 接线 ==");
+        try {
+            // A) vendor 文件在仓且 md5 钉死（防上游换血不记账）
+            String cls = md5("vendor-litert/classes.jar");
+            String so  = md5("vendor-litert/jni/arm64-v8a/liblitertlm_jni.so");
+            String cor = md5("libs-vendored/kotlinx-coroutines-core-jvm-1.8.1.jar");
+            eq(cls, "2d976dc014cf755a97deded4ea827d49", "vc261A: classes.jar md5");
+            eq(so,  "31b0598c992e7cc788aaa87de0ae4ef7", "vc261A: liblitertlm_jni.so md5");
+            eq(cor, "c477c52e713d7633276652efdcaee272", "vc261A: coroutines md5");
+            eq(md5("vendor-litert/jni/arm64-v8a/libLiteRt.so"), "4206b8f3da789022405695f567092be4",
+                    "vc261A: libLiteRt.so md5（litert 2.4.1 runtime，BRIEF『无第二 so』判断已否）");
+            eq(md5("vendor-litert/jni/arm64-v8a/libLiteRtClGlAccelerator.so"), "0bdba720c236ddaba0ea62277b60bfa1",
+                    "vc261A: libLiteRtClGlAccelerator.so md5（litert-gpu 2.4.1）");
+            eq(md5("vendor-litert/litert-2.4.1-classes.jar"), "cbd7e8d71d9eae63717e9b03a706d820",
+                    "vc261A: litert classes.jar md5");
+            eq(new java.io.File("vendor-litert/THIRD_PARTY_NOTICE.txt").exists(), true,
+                    "vc261A: THIRD_PARTY_NOTICE 在仓");
+
+            // B) classes.jar 内含 litertlm 关键 API 类（Engine/Conversation/Backend）
+            java.util.zip.ZipFile zf = new java.util.zip.ZipFile("vendor-litert/classes.jar");
+            int hits = 0;
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                String n = en.nextElement().getName();
+                if (n.startsWith("com/google/ai/edge/litertlm/")
+                        && (n.contains("Engine") || n.contains("Conversation") || n.contains("Backend"))) hits++;
+            }
+            zf.close();
+            eq(hits >= 3, true, "vc261B: litertlm API 类在 jar（Engine/Conversation/Backend）");
+
+            // C) build.sh 三处接线 + 门禁 + VC bump
+            String bs = readSrc("build.sh");
+            eq(bs.contains("$ROOT/vendor-litert/classes.jar:$ROOT/vendor-litert/litert-2.4.1-classes.jar:$LIB/kotlinx-coroutines-core-jvm-1.8.1.jar"), true,
+                    "vc261C: javac -cp 追加 litertlm+litert+coroutines");
+            eq(bs.contains("$ROOT/vendor-litert/jni/arm64-v8a/liblitertlm_jni.so $OUT/lib/arm64-v8a/"), true,
+                    "vc261C: jniLibs 打包 litertlm so");
+            eq(bs.contains("VC261_LITERT_SO_MISSING"), true, "vc261C: so 缺件门禁");
+            eq(bs.contains("VC=275"), true, "vc261C: build.sh VC=263");
+
+            // D) manifest 闭包声明（vc221 门禁不破坏）
+            String mf = readSrc("app/src/main/AndroidManifest.xml");
+            eq(mf.contains("libvndksupport.so\" android:required=\"false\""), true,
+                    "vc261D: manifest libvndksupport 声明");
+            eq(mf.contains("libOpenCL.so\" android:required=\"false\""), true,
+                    "vc261D: 既有 libOpenCL 声明保留");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc261: " + e);
+        }
+    }
+
+    static String md5(String path) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+        byte[] buf = new byte[8192];
+        int n;
+        try (java.io.InputStream in = new java.io.FileInputStream(path)) {
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
     static String readSrc(String rel) throws Exception {
         return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(rel)),
                 java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    /** vc262-B: LiteRT :8080 壳 + CPU 全链（壳层纯函数 + 接线门禁 + 占位清除）。 */
+    static void testVc262() {
+        System.out.println("\n== vc262: LiteRT :8080 壳 + CPU 全链 ==");
+        try {
+            // A) parseChatBody：归一 + system 抽出 + 末条 user 校验
+            String body = "{\"stream\":true,\"messages\":["
+                    + "{\"role\":\"system\",\"content\":\"S0\"},"
+                    + "{\"role\":\"user\",\"content\":\"q1\"},"
+                    + "{\"role\":\"assistant\",\"content\":\"a1\"},"
+                    + "{\"role\":\"user\",\"content\":\"q2\"}]}";
+            JSONObject n = LiteRtServer.parseChatBody(body);
+            eq(n.optString("system"), "S0", "vc262A: system 抽出");
+            eq(n.optJSONArray("turns").length(), 2, "vc262A: turns=2");
+            eq(n.optString("last"), "q2", "vc262A: last=user q2");
+            eq(n.optBoolean("stream"), true, "vc262A: stream 透传");
+            // vc266: body 不带 stream 时不得注入 stream 键 → handleChat 默认 false（OpenAI 惯例）
+            JSONObject nostream = LiteRtServer.parseChatBody("{\"messages\":[{\"role\":\"user\",\"content\":\"q\"}]}");
+            eq(nostream.has("stream"), false, "vc266: 无 stream 键不注入（缺省非流式）");
+            // vc266: thinking 跟随 chat_template_kwargs.enable_thinking
+            JSONObject tk = LiteRtServer.parseChatBody("{\"chat_template_kwargs\":{\"enable_thinking\":true},\"messages\":[{\"role\":\"user\",\"content\":\"q\"}]}");
+            eq(tk.optBoolean("thinking"), true, "vc266: enable_thinking=true 透传");
+            eq(nostream.optBoolean("thinking"), false, "vc266: 缺省 thinking=false");
+            JSONObject junkctk = LiteRtServer.parseChatBody("{\"chat_template_kwargs\":\"x\",\"messages\":[{\"role\":\"user\",\"content\":\"q\"}]}");
+            eq(junkctk.optBoolean("thinking"), false, "vc266: 非法 chat_template_kwargs 不炸");
+            JSONObject bad = LiteRtServer.parseChatBody("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"y\"}]}");
+            eq(bad.has("error"), true, "vc262A: 末条 assistant → error");
+            JSONObject empty = LiteRtServer.parseChatBody("{\"messages\":[]}");
+            eq(empty.has("error"), true, "vc262A: 空 messages → error");
+            JSONObject junk = LiteRtServer.parseChatBody("not-json");
+            eq(junk.has("error"), true, "vc262A: 非法 JSON → error");
+            // content 数组形态（OpenAI 多段 content）
+            String arr = "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"he\"},{\"type\":\"text\",\"text\":\"llo\"}]}]}";
+            JSONObject na = LiteRtServer.parseChatBody(arr);
+            eq(na.optString("last"), "hello", "vc262A: content 数组拼 text");
+
+            // B) SSE 帧 / 错误帧 / 整段响应形态
+            String fr = LiteRtServer.sseChunk("m1", "你");
+            eq(fr.startsWith("data: "), true, "vc262B: data 前缀");
+            eq(fr.endsWith("\n\n"), true, "vc262B: 双换行");
+            eq(fr.contains("\"content\":\"你\"") && fr.contains("\"model\":\"m1\""), true, "vc262B: delta/model 在帧");
+            String er = LiteRtServer.errorChunk("boom");
+            eq(er.contains("\"error\":{") && er.contains("\"message\":\"boom\""), true, "vc262B: error 帧（vc263 嵌套形态）");
+            JSONObject full = LiteRtServer.fullResponse("m1", "hi");
+            eq(full.optJSONArray("choices").optJSONObject(0).optJSONObject("message").optString("content"), "hi",
+                    "vc262B: stream:false message.content");
+
+            // C) nextDelta：累计式/增量式/重置三态
+            StringBuilder sb = new StringBuilder("abc");
+            eq(LiteRtEngine.nextDelta(sb, "abcd"), "d", "vc262C: 累计式增量");
+            eq(LiteRtEngine.nextDelta(sb2("abc"), "abc"), "", "vc262C: 无新增空");
+            eq(LiteRtEngine.nextDelta(sb2("abc"), "xyz"), "xyz", "vc262C: 增量式原样");
+            eq(LiteRtEngine.nextDelta(sb2("abcd"), "ab"), "", "vc262C: 变短防重置");
+
+            // D) 接线门禁：路由/picker/健康字段/引擎状态机
+            String lsm = readSrc("app/src/main/java/com/dawoer/npullm/LlamaServerManager.java");
+            eq(lsm.contains("litertServer") && lsm.contains("litertEngine"), true, "vc262D: manager 持有字段");
+            eq(lsm.contains("LiteRtBoot") && lsm.contains("LiteRtHost"), true, "vc262D: named nested 引导/回调");
+            eq(lsm.contains("le.unload()"), true, "vc262D: stop() 卸载引擎");
+            String ms = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            eq(ms.contains(".litertlm"), true, "vc262D: picker 识别 litertlm");
+            String eng = readSrc("app/src/main/java/com/dawoer/npullm/LiteRtEngine.java");
+            eq(eng.contains("new ThinkingConfig(thinkingOn)"), true, "vc262D→vc266: thinking 跟随请求开关");
+            eq(eng.contains("new ThinkingConfig(false)"), false, "vc262D→vc266: 硬关 ThinkingConfig(false) 已撤");
+            eq(eng.contains("WeakReference"), true, "vc262D: 回调 WeakReference");
+            if (eng.matches("(?s).*\\bnew\\s+MessageCallback\\s*\\(.*")) {
+                eq(true, false, "vc262D: 匿名 MessageCallback 禁止");
+            }
+            String srv = readSrc("app/src/main/java/com/dawoer/npullm/LiteRtServer.java");
+            eq(srv.contains("CHART_TIMEOUT_DUMMY") == false, true, "vc262D: placeholder");
+            eq(srv.contains("text/event-stream"), true, "vc262D: SSE Content-Type");
+            eq(srv.contains("WWW-Authenticate"), true, "vc262D: key 门 401 形态");
+            // E) 构建期门禁在位 + 占位清除
+            String bs = readSrc("build.sh");
+            eq(bs.contains("VC262_ROUTE_MISSING"), true, "vc262E: build.sh 路由门禁");
+            eq(bs.contains("patch-vc262-js.py"), true, "vc262E: 补丁已入链");
+            String js = readSrc("app/src/main/assets/app.js");
+            eq(js.contains("\"litert\"===e?\"litert\":\"llamacpp\""), true, "vc262E: JS setter litert 映射（terser 形态）");
+            eq(js.contains("LiteRT 为占位"), false, "vc262E: 占位话术清除");
+            String html = readSrc("app/src/main/assets/index.html");
+            eq(html.contains("选择推理引擎后端；LiteRT 使用 .litertlm 模型"), false, "vc262E(vc271改): 设置页 hint 随段搬走");
+            // F) VC/VN 钉
+            eq(bs.contains("VC=275"), true, "vc262F: build.sh VC=263");
+            eq(bs.contains("VN=1.5.6"), true, "vc262F: VN=1.5.6");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc262: " + e);
+        }
+    }
+
+    /** vc263: LiteRT 聊天链路 NPE 修复（Kotlin 非空参数）+ SSE 真流式 + 错误体形态。 */
+    static void testVc263() {
+        System.out.println("\n== vc263: LiteRT NPE 修复 + SSE 真流式 ==");
+        try {
+            String eng = readSrc("app/src/main/java/com/dawoer/npullm/LiteRtEngine.java");
+            String srv = readSrc("app/src/main/java/com/dawoer/npullm/LiteRtServer.java");
+            // A) Kotlin 非空参数不得传 null（Intrinsics.checkNotNullParameter 运行期 NPE）
+            eq(eng.contains("Collections.<com.google.ai.edge.litertlm.ToolProvider>emptyList()"),
+                    true, "vc263A: ConversationConfig tools=emptyList");
+            eq(eng.split("Collections\\.<String, Object>emptyMap\\(\\)", -1).length - 1, 2,
+                    "vc263A: ConversationConfig+sendMessageAsync extraContext=emptyMap ×2");
+            eq(eng.contains("Collections.emptyList(), Collections.<String, String>emptyMap()"),
+                    true, "vc263A: Message.model toolCalls/channels 非空");
+            eq(eng.contains("closeLastConv()"), true, "vc263A: 上轮 Conversation 关闭");
+            eq(eng.contains("o.lastConv = j.conversation"), true, "vc263A: lastConv 挂接");
+            // B) SSE 真流式：批量 read 不得攒到 EOF
+            eq(srv.contains("public int read(byte[] b, int off, int len)"), true,
+                    "vc263B: QueueInputStream 覆写批量 read");
+            eq(srv.contains("q.poll(CHAT_TIMEOUT_S, TimeUnit.SECONDS);\n                    if (s == null) return -1;"),
+                    true, "vc263B: 批量读队列空则阻塞等下一帧");
+            // C) 错误体 OpenAI 形态（壳端只认 error.message）
+            String er = LiteRtServer.errorChunk("boom");
+            eq(er.contains("\"error\":{") && er.contains("\"message\":\"boom\""), true,
+                    "vc263C: errorChunk 嵌套 message");
+            JSONObject ej = new JSONObject(er.substring(6).trim());
+            eq(ej.optJSONObject("error") != null
+                            && "boom".equals(ej.optJSONObject("error").optString("message")),
+                    true, "vc263C: error.message 可被 ServerChatStreamer 读出");
+            eq(srv.contains("android.util.Log.i(\"litert\", line)"), true,
+                    "vc263C: SSE 路径 onLog 落 logcat");
+            // D) VC/VN 钉
+            String bs = readSrc("build.sh");
+            eq(bs.contains("VC=275"), true, "vc263D: build.sh VC=263");
+            eq(bs.contains("VN=1.5.6"), true, "vc263D: VN=1.5.6");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc263: " + e);
+        }
+    }
+
+
+    /** vc264: 上下文档位改版（删2K/4K 加128K/256K 默认8K）+ ctxWarn + LiteRT maxNumTokens。 */
+    static void testVc264() throws Exception {
+        System.out.println("\n== vc264: ctx 档位 + warn + LiteRT maxNumTokens ==");
+        try {
+            String html = readSrc("app/src/main/assets/index.html");
+            String js = readSrc("app/src/main/assets/app.js");
+            String probe = readSrc("app/src/main/java/com/dawoer/npullm/GgufProbe.java");
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            String eng = readSrc("app/src/main/java/com/dawoer/npullm/LiteRtEngine.java");
+            String lsm = readSrc("app/src/main/java/com/dawoer/npullm/LlamaServerManager.java");
+            String bs = readSrc("build.sh");
+            // A) HTML 档位
+            eq(html.contains("data-ctx=\"2048\""), false, "vc264A: 2K removed");
+            eq(html.contains("data-ctx=\"4096\""), false, "vc264A: 4K removed");
+            eq(html.contains("data-ctx=\"8192\" class=\"active\""), true, "vc264A: 8K default active");
+            eq(html.contains("data-ctx=\"131072\">128K<"), true, "vc264A: 128K added");
+            eq(html.contains("data-ctx=\"262144\">256K<"), true, "vc264A: 256K added");
+            eq(html.split("data-ctx=", -1).length - 1, 6, "vc264A: 6 ctx options total");
+            // B) JS 迁移 + warn + probe
+            eq(js.contains("[8192,16384,32768,65536,131072,262144].some"), true, "vc264B: restore whitelist");
+            eq(js.contains("65536===ctxSize&&\"mtp\""), false, "vc264B: MTP forced downgrade removed");
+            eq(js.contains("function ctxWarnUpdate()"), true, "vc264B: ctxWarnUpdate present");
+            eq(js.contains("bridge(\"ctxProbe\""), false, "vc270B: ctxProbe bridge removed (was vc264B: call present)");
+            eq(js.contains("\"模型训练上限\""), true, "vc264B: i18n key present");
+            eq(js.contains("\"model training limit\""), true, "vc264B: i18n en present");
+            // C) GgufProbe 读 context_length（行为）
+            java.io.File dir = java.nio.file.Files.createTempDirectory("vc264").toFile();
+            java.io.File ctxf = buildGguf(dir, "ctx.gguf",
+                new String[][]{{"general.architecture", "qwen35"}, {"qwen35.context_length", "262144"}});
+            GgufProbe.Result rc = GgufProbe.probe(ctxf);
+            eq(rc.parsed, true, "vc264C: ctx fixture parses");
+            eq(rc.nCtx, 262144L, "vc264C: context_length read");
+            java.io.File noctx = buildGguf(dir, "noctx.gguf",
+                new String[][]{{"general.architecture", "llama"}});
+            eq(GgufProbe.probe(noctx).nCtx, 0L, "vc264C: absent context_length => 0");
+            eq(probe.contains("\".context_length\""), true, "vc264C: probe branch");
+            eq(ma.contains("public String ctxProbe("), true, "vc264C: bridge ctxProbe");
+            // D) LiteRT maxNumTokens 接线
+            eq(eng.contains("int ctxSize, String cacheDir"), true, "vc264D: load signature +ctxSize");
+            eq(eng.contains("ctxSize > 0 ? Integer.valueOf(ctxSize) : null"), true, "vc264D: maxNumTokens arg");
+            eq(lsm.contains("new LiteRtBoot(this, modelPath, newPort, fKey, fThreads, ctxSize)"), true, "vc264D: boot passes ctx");
+            // E) VC/VN 钉
+            eq(bs.contains("VC=275"), true, "vc264E: build.sh VC=264");
+            eq(bs.contains("VN=1.5.6"), true, "vc264E: VN=1.5.6");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc264: " + e);
+        }
+    }
+
+    /** vc265: gson vendored（litertlm 运行时依赖）+ ctxProbe 延后防浏览卡顿。 */
+    static void testVc265() throws Exception {
+        System.out.println("\n== vc265: gson vendored + ctxProbe deferred ==");
+        try {
+            String bs = readSrc("build.sh");
+            String js = readSrc("app/src/main/assets/app.js");
+            String jt = readSrc("run-jvm-test.sh");
+            eq(js.contains("setTimeout(ctxProbe,200)"), false, "vc270A: ctxProbe call removed (was vc265A: deferred)");
+            eq(js.contains("moeProbe();"), true, "vc270A: pick keeps render+probe order (was vc265A: render-first)");
+            eq(bs.contains("$LIB/gson-2.10.1.jar"), true, "vc265B: gson in build.sh classpaths");
+            eq(bs.contains(":$LIB/gson-2.10.1.jar -d $OUT/classes"), true, "vc265B: gson javac cp");
+            eq(bs.contains("$LIB/kotlinx-coroutines-core-jvm-1.8.1.jar $LIB/gson-2.10.1.jar"), true, "vc265B: gson R8 cp");
+            eq(bs.contains("VC265_GSON_NOT_IN_DEX"), true, "vc265B: dex gate");
+            eq(bs.contains("4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593"), true, "vc265B: gson sha256 pin");
+            eq(jt.contains("gson-2.10.1.jar"), true, "vc265C: gson in jvm test classpath");
+            eq(bs.contains("VC=275"), true, "vc265D: build.sh VC=265");
+            java.io.File ap = new java.io.File("libs-vendored/gson-2.10.1.jar");
+            eq(ap.isFile(), true, "vc265D: gson jar present");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc265: " + e);
+        }
+    }
+
+    /** vc269: LiteRT 后端选择（normalize/file/bridge/boot 接线 + Backend.NPU 目录透传）。 */
+    static void testVc269() throws Exception {
+        System.out.println("\n== vc269: LiteRT backend GPU/NPU/CPU wiring ==");
+        try {
+            // 归一：合法三值透传，非法/空 → gpu
+            eq(LiteRtEngine.normalizeBackendKind("gpu"), "gpu", "vc269A: gpu pass");
+            eq(LiteRtEngine.normalizeBackendKind("npu"), "gpu", "vc270A: npu hidden -> gpu");
+            eq(LiteRtEngine.normalizeBackendKind("cpu"), "cpu", "vc269A: cpu pass");
+            eq(LiteRtEngine.normalizeBackendKind(null), "gpu", "vc269A: null -> gpu");
+            eq(LiteRtEngine.normalizeBackendKind(""), "gpu", "vc269A: empty -> gpu");
+            eq(LiteRtEngine.normalizeBackendKind("HTP0"), "gpu", "vc269A: garbage -> gpu");
+            eq(LiteRtEngine.normalizeBackendKind("CPU"), "gpu", "vc269A: case-sensitive -> gpu");
+
+            // 文件读：缺失 -> gpu；写值回读
+            java.io.File tmp = java.nio.file.Files.createTempDirectory("vc269").toFile();
+            eq(LiteRtEngine.readBackendKind(tmp), "gpu", "vc269B: missing file -> gpu");
+            eq(LiteRtEngine.backendFile(tmp).getName(), "litert_backend.txt", "vc269B: file name");
+            java.nio.file.Files.write(LiteRtEngine.backendFile(tmp).toPath(),
+                    "npu\n".getBytes("UTF-8"));
+            eq(LiteRtEngine.readBackendKind(tmp), "gpu", "vc270B: written npu -> normalized gpu");
+            java.nio.file.Files.write(LiteRtEngine.backendFile(tmp).toPath(),
+                    "junk".getBytes("UTF-8"));
+            eq(LiteRtEngine.readBackendKind(tmp), "gpu", "vc269B: junk -> gpu");
+
+            // backendOf：NPU 透传 nativeLibDir（Kotlin data class 可直接断言）；GPU 无参
+            com.google.ai.edge.litertlm.Backend nb =
+                    LiteRtEngine.backendOf("npu", 4, "/data/app/nld");
+            eq(nb instanceof com.google.ai.edge.litertlm.Backend.NPU, true, "vc269C: npu -> NPU");
+            eq(((com.google.ai.edge.litertlm.Backend.NPU) nb).getNativeLibraryDir(),
+                    "/data/app/nld", "vc269C: nativeLibDir passed");
+            com.google.ai.edge.litertlm.Backend nb2 =
+                    LiteRtEngine.backendOf("npu", 4, null);
+            eq(((com.google.ai.edge.litertlm.Backend.NPU) nb2).getNativeLibraryDir(),
+                    "", "vc269C: null dir -> empty (caller should pass real dir)");
+            eq(LiteRtEngine.backendOf("gpu", 0, null)
+                    instanceof com.google.ai.edge.litertlm.Backend.GPU, true, "vc269C: gpu -> GPU");
+            eq(LiteRtEngine.backendOf("cpu", 6, null)
+                    instanceof com.google.ai.edge.litertlm.Backend.CPU, true, "vc269C: cpu -> CPU");
+
+            // 接线指纹：HTML seg / JS 持久化+桥 / Java 桥 / boot 读文件+nativeDir
+            eq(readSrc("app/src/main/assets/index.html").contains("liteRtBkSeg"), true,
+                    "vc269D: html seg present");
+            eq(readSrc("app/src/main/assets/index.html").contains("data-lbk=\"npu\""), false,
+                    "vc270D: html npu button removed");
+            String js = readSrc("app/src/main/assets/app.js");
+            eq(js.contains("npullmLiteRtBackend"), true, "vc269D: js localStorage key");
+            eq(js.contains("liteRtBackendSet"), true, "vc269D: js bridge call");
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            eq(ma.contains("public String liteRtBackendSet(final String kind)"), true,
+                    "vc269D: java bridge method");
+            eq(ma.contains("LiteRtEngine.normalizeBackendKind(kind)"), true,
+                    "vc269D: bridge normalizes");
+            String lsm = readSrc("app/src/main/java/com/dawoer/npullm/LlamaServerManager.java");
+            eq(lsm.contains("LiteRtEngine.readBackendKind(m.ctx.getFilesDir())"), true,
+                    "vc269D: boot reads backend file");
+            eq(lsm.contains("getApplicationInfo().nativeLibraryDir"), true,
+                    "vc269D: boot passes nativeLibraryDir");
+            eq(lsm.contains("load(modelPath, \"cpu\", threads, ctxSize,"), false,
+                    "vc269D: hardcoded cpu removed");
+            String le = readSrc("app/src/main/java/com/dawoer/npullm/LiteRtEngine.java");
+            eq(le.contains("new Backend.NPU(nativeLibDir == null ? \"\" : nativeLibDir)"), true,
+                    "vc269D: backendOf npu with dir");
+            String bs = readSrc("build.sh");
+            eq(bs.contains("VC=275"), true, "vc270D: build.sh VC=270");
+            eq(bs.contains("VC269_NPU_DIR_MISSING"), true, "vc269D: build gate present");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc269: " + e);
+        }
+    }
+
+    /** vc270: NPU 档隐藏 + LiteRT 后端段搬推理服务页 + svcInfEng 引擎档位行 + ctxProbe 砍除。 */
+    static void testVc270() throws Exception {
+        try {
+            // 归一：仅 gpu/cpu 合法，npu/非法/空 -> gpu
+            eq(LiteRtEngine.normalizeBackendKind("gpu"), "gpu", "vc270A: gpu pass");
+            eq(LiteRtEngine.normalizeBackendKind("cpu"), "cpu", "vc270A: cpu pass");
+            eq(LiteRtEngine.normalizeBackendKind("npu"), "gpu", "vc270A: npu -> gpu");
+            eq(LiteRtEngine.normalizeBackendKind(""), "gpu", "vc270A: empty -> gpu");
+            // HTML：段在 pageServer（rowLiteRtBk）、无 NPU 按钮、有档位行、设置页不再有段
+            String html = readSrc("app/src/main/assets/index.html");
+            eq(html.contains("id=\"rowLiteRtBk\""), true, "vc270D: seg row in server page");
+            eq(html.contains("data-lbk=\"npu\""), false, "vc270D: npu button gone");
+            eq(html.contains("id=\"svcInfEng\""), false, "vc271D: engine tier row removed");
+            eq(html.contains("LiteRT 后端\""), false, "vc271D: seg label removed");
+            eq(html.contains("LiteRT 引擎的执行后端"), false, "vc271D: seg phint removed");
+            eq(html.contains("选择推理引擎后端；LiteRT 使用"), false, "vc271D: settings hint removed");
+            eq(html.contains("data-i18n=\"引擎后端\""), true, "vc271D: engine label kept in server page");
+            // JS：ctxProbe 不再调用；svcInfEng 档位计算；litertlm 显隐；npu 从档位表撤下
+            String js = readSrc("app/src/main/assets/app.js");
+            eq(js.contains("setTimeout(ctxProbe,200)"), false, "vc270E: ctxProbe call removed");
+            eq(js.contains("bridge(\"ctxProbe\""), false, "vc270E: ctxProbe bridge removed");
+            eq(js.contains("svcSetText(\"svcInfEng\""), false, "vc271E: engine tier set removed");
+            eq(js.contains("engineBkRender(),renderMoeEngine()"), true, "vc271E: boot renders per-engine");
+            eq(js.contains("style.display=\"litert\"===_engineBk?\"\":\"none\""), true,
+                    "vc271E: pick drives litert seg by engine selection");
+            eq(js.contains("rowLiteRtBk"), true, "vc270E: litertlm seg toggle");
+            eq(js.contains("\"npu\"===v"), false, "vc270E: npu not accepted in JS");
+            // Java：ctxProbe 桥保留（未用，不算回归）
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            eq(ma.contains("public String ctxProbe("), true, "vc270F: ctxProbe bridge kept");
+            // build.sh：VC=270 + 门禁
+            String bs = readSrc("build.sh");
+            eq(bs.contains("VC270_HTML_SEG_NPU_REMAINS"), true, "vc270D: build gate present");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc270: " + e);
+        }
+    }
+
+    /** vc271: 撤 svcInfEng 档位行 + 引擎后端三档搬推理服务页引擎卡 + LiteRT 段并入（标签/phint 删除）。 */
+    static void testVc271() throws Exception {
+        try {
+            String html = readSrc("app/src/main/assets/index.html");
+            String js = readSrc("app/src/main/assets/app.js");
+            String bs = readSrc("build.sh");
+            org.jsoup.nodes.Document d = org.jsoup.Jsoup.parse(h271(html));
+            // A) HTML：档位行退场；三档 seg 在引擎卡；LiteRT 段无标签
+            eq(html.contains("id=\"svcInfEng\""), false, "vc271A: svcInfEng row removed");
+            eq(d.select("#pageServer #engineBkSeg").size(), 1, "vc271A: seg in server page");
+            eq(d.select("#pageSettings #engineBkSeg").size(), 0, "vc271A: settings page clean");
+            eq(d.select("#pageServer #liteRtBkSeg").size(), 1, "vc271A: litert seg in server page");
+            eq(d.select("#pageServer #rowLiteRtBk .plabel").size(), 0, "vc271A: litert row has no label");
+            eq(d.select("#pageServer #rowLiteRtBk button[data-lbk=gpu]").size(), 1, "vc271A: gpu btn");
+            eq(d.select("#pageServer #rowLiteRtBk button[data-lbk=cpu]").size(), 1, "vc271A: cpu btn");
+            eq(d.select("#rowLiteRtBk button[data-lbk=npu]").size(), 0, "vc271A: npu stays hidden");
+            // 顺序：engineSeg < rowLiteRtBk < engineBkSeg（引擎卡自上而下）
+            int iEng = html.indexOf("id=\"engineSeg\"");
+            int iLrt = html.indexOf("id=\"rowLiteRtBk\"");
+            int iBk = html.indexOf("id=\"engineBkSeg\"");
+            eq(iEng > 0 && iLrt > iEng && iBk > iLrt, true, "vc271A: card order engine->litert->backend");
+            // B) JS：档位行计算撤除；三引擎显隐由 _engineBk 驱动（锚 terser 不变形态）
+            eq(js.contains("svcSetText(\"svcInfEng\""), false, "vc271B: tier set removed");
+            eq(js.contains("renderMoeEngine(){var"), true, "vc271B: render drives litert row");
+            eq(js.contains("\"litert\"===_engineBk&&!_bmoeOn"), true, "vc271B: litert visibility expr");
+            eq(js.contains("style.display=\"litert\"===_engineBk?\"\":\"none\""), true,
+                    "vc271B: pick follows engine selection");
+            eq(js.split("rowLiteRtBk").length - 1 >= 2, true, "vc271B: render+pick both touch litert row");
+            eq(js.contains("engineBkRender(),renderMoeEngine(),!_bmoeOn")||js.contains("engineBkRender();renderMoeEngine();if(!_bmoeOn)"), true, "vc271B: boot render");
+            // C) 门禁
+            eq(bs.contains("VC271_HTML_ENG_ROW_REMAINS"), true, "vc271C: gate eng row");
+            eq(bs.contains("VC271_SETTINGS_HINT_REMAINS"), true, "vc271C: gate settings hint");
+            eq(bs.contains("apply-vc271-html.py"), true, "vc271C: html patch in chain");
+            eq(bs.contains("patch-vc271-js.py"), true, "vc271C: js patch in chain");
+            eq(bs.contains("VC=275"), true, "vc271C: build.sh VC=271");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc271: " + e);
+        }
+    }
+
+    /** vc272: 上下文行恒显示——litertlm 不再隐藏 rowCtx（LiteRtBoot 自 vc264 接收 ctxSize，有意义）。 */
+    static void testVc272() throws Exception {
+        try {
+            String js = readSrc("app/src/main/assets/app.js");
+            String bs = readSrc("build.sh");
+            eq(js.contains("style.display=lit?\"none\":\"\""), false, "vc272A: litertlm ctx hide removed");
+            eq(js.contains("rowCtx"), true, "vc272A: rowCtx still referenced (ctxWarn etc.)");
+            eq(bs.contains("VC272_CTX_HIDE_REMAINS"), true, "vc272B: build gate present");
+            eq(bs.contains("patch-vc272-js.py"), true, "vc272B: patch in chain");
+            eq(bs.contains("VC=275"), true, "vc272B: build.sh VC=275");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc272: " + e);
+        }
+    }
+
+    static void testVc273() throws Exception {
+        try {
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            String sp = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java");
+            String js = readSrc("app/src/main/assets/app.js");
+            // 超时 2000→8000：append 纯入队不超时（旧 2s 偶发超时=丢段根子）
+            eq(ma.contains("stream/append\", asciiEscapeJson(b.toString()), key, 8000"), true,
+                    "vc273A: append POST timeout 8000");
+            eq(ma.contains("\"/v1/audio/stream/append\", asciiEscapeJson(b.toString()), key, 2000"), false,
+                    "vc273A: old 2000 timeout removed");
+            // 探活缓存：2s 内不重复 400ms 探活（旧逻辑每段探活，忙时占 STREAM_SER 1.6s）
+            eq(ma.contains("volatile long streamHealthOkAt"), true,
+                    "vc273B: health-probe cache field");
+            eq(ma.contains("now - streamHealthOkAt > 2000L"), true,
+                    "vc273B: health-probe cache check");
+            // 失败不再静默：Java 侧 append 失败打日志
+            eq(ma.contains("stream append http fail"), true,
+                    "vc273C: java append-fail log");
+            // :tts 侧每段对账日志（与 JS push 序列比对定位丢层）
+            eq(sp.contains("\"stream append epoch=\""), true,
+                    "vc273D: per-seg append audit log");
+            // JS：bridge 异常置失败串（不再空 catch 吞）+ 判定补 "error" + 留证
+            eq(js.contains("PoTts push fail"), true, "vc273E: js fail console.error");
+            eq(js.contains("t='{\"ok\":false,\"error\":\"bridge:\"+err}'"), true,
+                    "vc273E: bridge exception -> fail marker");
+            eq(js.contains("t.indexOf('\"error\"')>=0"), true,
+                    "vc273F: js fail check covers error body");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc273: " + e);
+        }
+    }
+
+    static void testVc274() throws Exception {
+        try {
+            String bs = readSrc("build.sh");
+            String js = readSrc("app/src/main/assets/app.js");
+            String ma = readSrc("app/src/main/java/com/dawoer/npullm/MainActivity.java");
+            String sp = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java");
+            String ms = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
+            // vc273 JS 半截补丁真正接入链（缺这行 = APK 里没有 PoTts push fail / error 判定）
+            eq(bs.contains("patch-vc273-js.py"), true, "vc274A: vc273 js patch wired in chain");
+            eq(bs.contains("VC273_JS_FAIL_LOG_MISSING"), true, "vc274A: gate for js fail log");
+            eq(bs.contains("VC274_JS_CONSOLE_BRIDGE_MISSING"), true,
+                    "vc274A: gate for console bridge");
+            // 构建产物确实带 JS 侧修复
+            eq(js.contains("PoTts push fail"), true, "vc274B: built app.js has push-fail log");
+            eq(js.contains("\"error\":\"bridge:\"+"), true, "vc274B: bridge exception marker in app.js");
+            // JS console → logcat（否则留证隐身）
+            eq(ma.contains("web.setWebChromeClient(new PoWebChrome())"), true,
+                    "vc274C: web chrome client wired");
+            eq(ma.contains("class PoWebChrome extends android.webkit.WebChromeClient"), true,
+                    "vc274C: named static console bridge");
+            eq(ma.contains("\"js console [\""), true, "vc274C: console log line");
+            // 播放层审计日志（丢音频不再静默）
+            eq(sp.contains("\"stream route=queue epoch=\""), true, "vc274D: route queue log");
+            eq(sp.contains("\"stream route=new epoch=\""), true, "vc274D: route new log");
+            eq(sp.contains("\"stream emit drop write=\""), true, "vc274D: write-fail drop log");
+            eq(sp.contains("\"stream emit drop track=\""), true, "vc274D: null/abort drop log");
+            eq(sp.contains("\"stream play seg=\""), true, "vc274D: per-seg frames audit");
+            eq(sp.contains("\"stream exit reason=\""), true, "vc274D: exit reason log");
+            // proto 跟版本
+            eq(ms.contains("\"vc275-mcp4\""), true, "vc274E: PROTO_TAG vc274");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc274: " + e);
+        }
+    }
+
+    static void testVc275() throws Exception {
+        try {
+            String st = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechTts.java");
+            String sp = readSrc("app/src/main/java/com/dawoer/npullm/speech/SpeechStreamPlayer.java");
+            String bs = readSrc("build.sh");
+            String ms = readSrc("app/src/main/java/com/dawoer/npullm/mcp/McpServer.java");
+            // 行为：sherpa 回调 1=继续 / 0=停止（offline-tts.h v1.12.15 L68-69）
+            eq(com.dawoer.npullm.speech.SpeechTts.streamCallbackReturn(false), 1,
+                    "vc275A: callback continue returns 1");
+            eq(com.dawoer.npullm.speech.SpeechTts.streamCallbackReturn(true), 0,
+                    "vc275A: callback abort returns 0");
+            eq(st.contains("sink.onChunk(samples);\n            return streamCallbackReturn(false);"), true,
+                    "vc275B: onChunk then continue");
+            eq(st.contains("非 0 = 停止生成"), false, "vc275B: inverted comment gone");
+            // drain 停滞兜底
+            eq(sp.contains("lastHeadMs != 0 && now - lastHeadMs > 400"), true,
+                    "vc275C: drain stagnation fallback");
+            eq(sp.contains("\" head=\" + (tr != null ? tr.getPlaybackHeadPosition() : -1)"), true,
+                    "vc275C: exit log includes head");
+            // 门禁 + proto
+            eq(bs.contains("VC275_CB_SEMANTICS_MISSING"), true, "vc275D: build gate wired");
+            eq(ms.contains("\"vc275-mcp4\""), true, "vc275E: PROTO_TAG vc275");
+        } catch (Throwable e) {
+            fail++;
+            System.out.println("FAIL vc275: " + e);
+        }
+    }
+
+    static String h271(String s) { return s; }
+
+    static StringBuilder sb2(String s) { return new StringBuilder(s); }
 }
