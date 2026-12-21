@@ -21,13 +21,11 @@ Free forever · No ads · No in-app purchases
 > This app ships **no model files** — download a GGUF model yourself after installing (see [User Guide §2](docs/USER-GUIDE.md#2-download-models)).<br>
 > Built on [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). Many thanks to the open-source community.
 
-## What is it
+| llama.cpp | MOE | LiteRT |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/llama.cpp.gif" width="240"> | <img src="docs/screenshots/MOE.gif" width="240"> | <img src="docs/screenshots/LiteRT.gif" width="240"> |
 
-<p align="center">
-  <img src="docs/screenshots/llama.cpp.gif" width="250" alt="llama.cpp engine demo">&nbsp;&nbsp;
-  <img src="docs/screenshots/MOE.gif" width="250" alt="MOE engine demo">&nbsp;&nbsp;
-  <img src="docs/screenshots/LiteRT.gif" width="250" alt="LiteRT engine demo">
-</p>
+## What is it
 
 PocketOrca-LLM turns your Snapdragon phone into an LLM server for your local network:
 

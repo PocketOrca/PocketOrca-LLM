@@ -21,13 +21,11 @@ llama.cpp（Hexagon NPU · Adreno GPU · CPU）· MOE 专家流式 · LiteRT 三
 > 本软件**不包含任何模型文件**，安装后需自行下载 GGUF 格式模型（[使用手册 §2](docs/USER-GUIDE-zh.md#2-下载模型)）。<br>
 > 本软件基于 [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) 构建，感谢开源社区。
 
-## 它是什么
+| llama.cpp | MOE | LiteRT |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/llama.cpp.gif" width="240"> | <img src="docs/screenshots/MOE.gif" width="240"> | <img src="docs/screenshots/LiteRT.gif" width="240"> |
 
-<p align="center">
-  <img src="docs/screenshots/llama.cpp.gif" width="250" alt="llama.cpp engine demo">&nbsp;&nbsp;
-  <img src="docs/screenshots/MOE.gif" width="250" alt="MOE engine demo">&nbsp;&nbsp;
-  <img src="docs/screenshots/LiteRT.gif" width="250" alt="LiteRT engine demo">
-</p>
+## 它是什么
 
 PocketOrca-LLM 把你的骁龙手机变成一台局域网 LLM 服务器：
 
